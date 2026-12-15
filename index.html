@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang='hi'><head><meta charset='utf-8'><title>Meri Dukan</title>
+<meta name='viewport' content='width=device-width, initial-scale=1, viewport-fit=cover'>
+<meta name='theme-color' content='#1f7a4d'>
+<style>
+:root{--bg:#f6f5ef;--cd:#fff;--tx:#1c1c1a;--mu:#6b6a63;--ac:#1f7a4d;--at:#fff;--bd:#e2e0d6;--rd:#c0392b;--gr:#1f7a4d}
+@media(prefers-color-scheme:dark){:root{--bg:#161715;--cd:#222320;--tx:#f0efe8;--mu:#a09f96;--ac:#4cc58a;--at:#0d1f16;--bd:#34352f;--rd:#ff7a6b;--gr:#4cc58a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.4 system-ui,sans-serif;padding:calc(12px + env(safe-area-inset-top,0px)) 12px 96px}
+h1{font-size:20px;margin:6px 0 12px}h2{font-size:16px;margin:0 0 10px}
+.cd{background:var(--cd);border:1px solid var(--bd);border-radius:14px;padding:14px;margin-bottom:12px}
+label{display:block;font-size:13px;color:var(--mu);margin:10px 0 4px}
+input,select{width:100%;padding:11px;font-size:16px;border:1px solid var(--bd);border-radius:10px;background:var(--bg);color:var(--tx)}
+button{font:inherit;border:0;border-radius:10px;padding:11px 14px;cursor:pointer}
+.pri{background:var(--ac);color:var(--at);width:100%;margin-top:12px;font-weight:600}
+.sec{background:var(--bg);color:var(--tx);border:1px solid var(--bd);width:100%}
+.sm{padding:8px 10px;background:var(--bg);color:var(--tx);border:1px solid var(--bd)}
+.lk{background:none;color:var(--ac);padding:6px 0;font-weight:600}
+.row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--bd)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.mu,small{color:var(--mu)}.rd{color:var(--rd)}.gr{color:var(--gr)}
+.big{font-size:26px;font-weight:700;margin:4px 0}
+.stat{display:grid;grid-template-columns:1fr 1fr;gap:10px}.stat div{background:var(--bg);border-radius:10px;padding:10px}.stat b{display:block;font-size:20px}
+nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--cd);border-top:1px solid var(--bd);padding:6px 6px calc(6px + env(safe-area-inset-bottom,0px))}
+nav button{flex:1;background:none;color:var(--mu);padding:10px 2px;font-size:14px}
+nav button.on{color:var(--ac);font-weight:700}
+.ok{color:var(--gr);margin-top:10px}.er{color:var(--rd);margin-top:10px}
+</style></head><body>
+<h1>Meri Dukan</h1><div id=v></div>
+<nav><button data-t=sale>Bikri</button><button data-t=stock>Stock</button><button data-t=khata>Khata</button><button data-t=hisab>Hisaab</button></nav>
+<script>
+var K='kirana_v1',D=null,tab='sale',oc=null,dl=null,msg='';
+try{D=JSON.parse(localStorage.getItem(K))}catch(x){}
+if(!D||!D.items)D={items:[],sales:[],cust:[],led:[]};
+function save(){try{localStorage.setItem(K,JSON.stringify(D))}catch(x){}}
+function $(s){return document.querySelector(s)}
+function E(s){return String(s).replace(/[&<>]/g,function(c){return c=='&'?'&amp;':c=='<'?'&lt;':'&gt;'})}
+function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,5)}
+function rs(n){return '₹'+(Math.round(n*100)/100).toLocaleString('en-IN')}
+function num(id){var v=parseFloat($(id).value);return isNaN(v)?0:v}
+function today(t){return new Date(t).toDateString()==new Date().toDateString()}
+function bal(c){return D.led.filter(function(l){return l.cid==c}).reduce(function(s,l){return s+(l.type=='u'?l.amt:-l.amt)},0)}
+function item(i){return D.items.find(function(x){return x.id==i})}
+function go(t){tab=t;oc=null;dl=null;render()}
+document.querySelectorAll('nav button').forEach(function(b){b.onclick=function(){go(b.dataset.t)}});
+function render(){
+$('#v').innerHTML=({sale:vSale,stock:vStock,khata:vKhata,hisab:vHisab})[tab]();
+document.querySelectorAll('nav button').forEach(function(b){b.className=b.dataset.t==tab?'on':''});
+}
+function tg(){$('#sc').style.display=$('#sp').value=='ud'?'block':'none'}
+function say(t,e){$('#m').innerHTML='<div class='+(e?'er':'ok')+'>'+t+'</div>'}
+function vSale(){
+var o=D.items.map(function(i){return `<option value=${i.id}>${E(i.name)} (${i.qty} bacha) ${rs(i.rate)}</option>`}).join('');
+var c=D.cust.map(function(x){return `<option value=${x.id}>${E(x.name)}</option>`}).join('');
+var m=msg;msg='';
+var f=D.items.length?`<label>Item</label><select id=si>${o}</select><label>Matra</label><input id=sq type=number inputmode=decimal value=1><label>Payment</label><select id=sp onchange=tg()><option value=cash>Cash</option><option value=ud>Udhaar</option></select><div id=sc style='display:none'>${c?`<label>Customer</label><select id=sw>${c}</select>`:`<p class=mu>Pehle Khata tab mein customer add karo.</p>`}</div><button class=pri onclick=doSale()>Bikri likho</button>`:`<p class=mu>Pehle Stock tab mein item add karo.</p>`;
+var t=D.sales.filter(function(s){return today(s.t)}).reverse().map(function(s){return `<div class=row><span>${E(s.name)} x ${s.qty}<br><small>${s.pay=='ud'?'Udhaar':'Cash'}</small></span><b>${rs(s.amt)}</b></div>`}).join('')||`<p class=mu>Aaj abhi koi bikri nahi.</p>`;
+return `<div class=cd><h2>Nayi bikri</h2>${f}<div id=m>${m}</div></div><div class=cd><h2>Aaj ki bikri</h2>${t}</div>`;
+}
+function doSale(){
+var i=item($('#si').value),q=num('#sq'),ud=$('#sp').value=='ud',w=ud&&$('#sw')?$('#sw').value:'';
+if(!i||q<=0)return say('Matra sahi daalo.',1);
+if(q>i.qty)return say('Itna stock nahi hai ('+i.qty+' bacha).',1);
+if(ud&&!w)return say('Customer chuno.',1);
+var a=q*i.rate;
+i.qty=Math.round((i.qty-q)*1000)/1000;
+D.sales.push({id:uid(),t:Date.now(),name:i.name,qty:q,amt:a,pr:q*(i.rate-(i.cost||0)),pay:ud?'ud':'cash'});
+if(ud)D.led.push({id:uid(),cid:w,type:'u',amt:a,t:Date.now(),note:i.name+' x '+q});
+save();msg='<div class=ok>Ho gaya: '+rs(a)+'</div>';render();
+}
+function vStock(){
+var l=D.items.map(function(i){var low=i.qty<=i.min;return `<div class=row><span><b>${E(i.name)}</b><br><small>${rs(i.rate)} | bacha: </small><b class='${low?'rd':''}'>${i.qty}</b>${low?' <small class=rd>kam hai</small>':''}</span><span style='display:flex;gap:6px'><input id=a${i.id} type=number inputmode=decimal placeholder='+' style='width:70px'><button class=sm data-i=${i.id} onclick=addQ(this.dataset.i)>Add</button><button class=sm data-i=${i.id} onclick=del(this.dataset.i)>${dl==i.id?'Pakka?':'X'}</button></span></div>`}).join('')||`<p class=mu>Abhi koi item nahi.</p>`;
+return `<div class=cd><h2>Naya item</h2><label>Naam</label><input id=n><div class=two><div><label>Bikri rate</label><input id=r type=number inputmode=decimal></div><div><label>Kharid rate (optional)</label><input id=c type=number inputmode=decimal></div></div><div class=two><div><label>Stock matra</label><input id=q type=number inputmode=decimal></div><div><label>Kam stock alert</label><input id=mn type=number inputmode=decimal value=2></div></div><button class=pri onclick=addI()>Item jodo</button></div><div class=cd><h2>Stock list</h2>${l}</div>`;
+}
+function addI(){var n=$('#n').value.trim();if(!n||num('#r')<=0)return;D.items.push({id:uid(),name:n,rate:num('#r'),cost:num('#c'),qty:num('#q'),min:num('#mn')});save();render()}
+function addQ(i){var v=num('#a'+i);if(v<=0)return;var x=item(i);x.qty=Math.round((x.qty+v)*1000)/1000;save();render()}
+function del(i){if(dl==i){D.items=D.items.filter(function(x){return x.id!=i});dl=null;save()}else dl=i;render()}
+function vKhata(){
+if(oc){var c=D.cust.find(function(x){return x.id==oc});if(!c){oc=null;return vKhata()}
+var h=D.led.filter(function(l){return l.cid==oc}).sort(function(a,b){return b.t-a.t}).map(function(l){var u=l.type=='u';return `<div class=row><span>${u?'Udhaar':'Jama'} ${E(l.note||'')}<br><small>${new Date(l.t).toLocaleDateString('en-IN')}</small></span><b class='${u?'rd':'gr'}'>${u?'+':'-'}${rs(l.amt)}</b></div>`}).join('')||`<p class=mu>Abhi koi entry nahi.</p>`;
+return `<button class=lk onclick=back()>&larr; Wapas</button><div class=cd><h2>${E(c.name)} ${c.ph?'<small>'+E(c.ph)+'</small>':''}</h2><div class=big>Baaki: ${rs(bal(oc))}</div><label>Rakam</label><input id=ka type=number inputmode=decimal><div class=two><button class=pri onclick=ent(1)>Udhaar diya</button><button class=pri onclick=ent(0)>Jama hua</button></div></div><div class=cd><h2>Hisaab</h2>${h}</div>`}
+var l=D.cust.slice().sort(function(a,b){return bal(b.id)-bal(a.id)}).map(function(x){return `<div class=row data-i=${x.id} onclick=op(this.dataset.i)><span><b>${E(x.name)}</b><br><small>${E(x.ph||'')}</small></span><b class='${bal(x.id)>0?'rd':''}'>${rs(bal(x.id))}</b></div>`}).join('')||`<p class=mu>Abhi koi customer nahi.</p>`;
+var tot=D.cust.reduce(function(s,x){return s+bal(x.id)},0);
+return `<div class=cd><h2>Naya customer</h2><label>Naam</label><input id=cn><label>Phone (optional)</label><input id=cp type=tel><button class=pri onclick=addC()>Customer jodo</button></div><div class=cd><h2>Khata</h2><p class=mu>Kul baaki: <b>${rs(tot)}</b></p>${l}</div>`;
+}
+function op(i){oc=i;render()}
+function back(){oc=null;render()}
+function addC(){var n=$('#cn').value.trim();if(!n)return;D.cust.push({id:uid(),name:n,ph:$('#cp').value.trim()});save();render()}
+function ent(u){var a=num('#ka');if(a<=0)return;D.led.push({id:uid(),cid:oc,type:u?'u':'j',amt:a,t:Date.now()});save();render()}
+function vHisab(){
+var s=D.sales.filter(function(x){return today(x.t)});
+var sum=function(a,k){return a.reduce(function(t,x){return t+x[k]},0)};
+var cash=sum(s.filter(function(x){return x.pay!='ud'}),'amt'),ud=sum(s.filter(function(x){return x.pay=='ud'}),'amt');
+var jm=D.led.filter(function(l){return l.type=='j'&&today(l.t)}).reduce(function(t,l){return t+l.amt},0);
+var n=new Date(),ms=D.sales.filter(function(x){var d=new Date(x.t);return d.getMonth()==n.getMonth()&&d.getFullYear()==n.getFullYear()});
+var low=D.items.filter(function(i){return i.qty<=i.min}).map(function(i){return `<div class=row><span>${E(i.name)}</span><b class=rd>${i.qty} bacha</b></div>`}).join('')||`<p class=mu>Sab stock theek hai.</p>`;
+var tot=D.cust.reduce(function(t,x){return t+bal(x.id)},0);
+return `<div class=cd><h2>Aaj ka hisaab</h2><div class=stat><div>Kul bikri<b>${rs(sum(s,'amt'))}</b></div><div>Munafa<b>${rs(sum(s,'pr'))}</b></div><div>Cash aaya<b>${rs(cash+jm)}</b></div><div>Udhaar diya<b>${rs(ud)}</b></div></div><p><small>Munafa tabhi sahi hai jab item mein kharid rate daala ho.</small></p></div><div class=cd><h2>Is mahine</h2><div class=stat><div>Bikri<b>${rs(sum(ms,'amt'))}</b></div><div>Munafa<b>${rs(sum(ms,'pr'))}</b></div></div><p class=mu>Kul baaki (khata): <b>${rs(tot)}</b></p></div><div class=cd><h2>Kam stock</h2>${low}</div><button class=sec onclick=bk()>Backup download karo</button>`;
+}
+function bk(){var a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(D)],{type:'application/json'}));a.download='dukan-backup.json';a.click()}
+try{navigator.storage.persist()}catch(x){}
+render();
+</script></body></html>
