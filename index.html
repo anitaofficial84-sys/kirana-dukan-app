@@ -2,11 +2,17 @@
 <html lang='hi'><head><meta charset='utf-8'><title>Meri Dukan</title>
 <meta name='viewport' content='width=device-width, initial-scale=1, viewport-fit=cover'>
 <meta name='theme-color' content='#1f7a4d'>
+<link rel='manifest' href='manifest.webmanifest'>
+<link rel='icon' type='image/png' href='icon-192.png'>
+<link rel='apple-touch-icon' href='icon-192.png'>
+<meta name='mobile-web-app-capable' content='yes'>
+<meta name='apple-mobile-web-app-capable' content='yes'>
+<meta name='apple-mobile-web-app-title' content='Meri Dukan'>
 <style>
 :root{--bg:#f6f5ef;--cd:#fff;--tx:#1c1c1a;--mu:#6b6a63;--ac:#1f7a4d;--at:#fff;--bd:#e2e0d6;--rd:#c0392b;--gr:#1f7a4d}
 @media(prefers-color-scheme:dark){:root{--bg:#161715;--cd:#222320;--tx:#f0efe8;--mu:#a09f96;--ac:#4cc58a;--at:#0d1f16;--bd:#34352f;--rd:#ff7a6b;--gr:#4cc58a}}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.4 system-ui,sans-serif;padding:calc(12px + env(safe-area-inset-top,0px)) 12px 96px}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.4 system-ui,sans-serif;padding:calc(12px + env(safe-area-inset-top,0px)) 12px 170px}
 h1{font-size:20px;margin:6px 0 12px}h2{font-size:16px;margin:0 0 10px}
 .cd{background:var(--cd);border:1px solid var(--bd);border-radius:14px;padding:14px;margin-bottom:12px}
 label{display:block;font-size:13px;color:var(--mu);margin:10px 0 4px}
@@ -24,61 +30,166 @@ button{font:inherit;border:0;border-radius:10px;padding:11px 14px;cursor:pointer
 nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--cd);border-top:1px solid var(--bd);padding:6px 6px calc(6px + env(safe-area-inset-bottom,0px))}
 nav button{flex:1;background:none;color:var(--mu);padding:10px 2px;font-size:14px}
 nav button.on{color:var(--ac);font-weight:700}
+.stp{display:flex;gap:6px;align-items:center}.stp b{min-width:30px;text-align:center}
+#cb{position:fixed;left:0;right:0;bottom:calc(58px + env(safe-area-inset-bottom,0px));padding:8px 12px;background:var(--cd);border-top:1px solid var(--bd);display:none}
 .ok{color:var(--gr);margin-top:10px}.er{color:var(--rd);margin-top:10px}
 </style></head><body>
 <h1>Meri Dukan</h1><div id=v></div>
+<div id=cb></div>
 <nav><button data-t=sale>Bikri</button><button data-t=stock>Stock</button><button data-t=khata>Khata</button><button data-t=hisab>Hisaab</button></nav>
 <script>
-var K='kirana_v1',D=null,tab='sale',oc=null,dl=null,msg='';
+var K='kirana_v1',D=null,tab='sale',oc=null,dl=null,ed=null,msg='',cart={},qv='',pm=false,cq='',cat=false,smsg='';
+var CAT=[["Aata aur Anaaj", ["Aata (kg)", "Chawal (kg)", "Basmati Chawal (kg)", "Maida (kg)", "Suji (kg)", "Besan (kg)", "Poha (kg)", "Daliya (kg)", "Sewai (pkt)", "Makka Aata (kg)", "Jowar (kg)", "Bajra (kg)", "Ragi Aata (kg)", "Murmura (pkt)"]], ["Daal aur Dalhan", ["Arhar Daal (kg)", "Moong Daal (kg)", "Moong Dhuli (kg)", "Masoor Daal (kg)", "Chana Daal (kg)", "Urad Daal (kg)", "Urad Dhuli (kg)", "Rajma (kg)", "Kabuli Chana (kg)", "Kala Chana (kg)", "Matar (kg)", "Lobia (kg)", "Soya Badi (pkt)", "Sabut Masoor (kg)"]], ["Tel aur Ghee", ["Sarson Tel (ltr)", "Refined Tel (ltr)", "Soyabean Tel (ltr)", "Sunflower Tel (ltr)", "Groundnut Tel (ltr)", "Nariyal Tel (pkt)", "Tel Pouch (pkt)", "Desi Ghee (kg)", "Amul Ghee (pkt)", "Vanaspati (kg)", "Makhan (pkt)"]], ["Masale", ["Haldi (pkt)", "Lal Mirch (pkt)", "Dhaniya Powder (pkt)", "Jeera (pkt)", "Garam Masala (pkt)", "Sabji Masala (pkt)", "Chaat Masala (pkt)", "Chana Masala (pkt)", "Meat Masala (pkt)", "Kitchen King (pkt)", "Pav Bhaji Masala (pkt)", "Sambar Masala (pkt)", "Kasuri Methi (pkt)", "Rai (pkt)", "Hing (pkt)", "Kali Mirch (pkt)", "Badi Elaichi (pkt)", "Choti Elaichi (pkt)", "Laung (pkt)", "Dalchini (pkt)", "Tej Patta (pkt)", "Ajwain (pkt)", "Saunf (pkt)", "Methi Dana (pkt)", "Amchur (pkt)", "Sabut Dhaniya (pkt)"]], ["Chini, Namak, Chai", ["Chini (kg)", "Gur (kg)", "Mishri (pkt)", "Namak (kg)", "Tata Namak (pkt)", "Sendha Namak (pkt)", "Chai Patti (pkt)", "Tata Tea (pkt)", "Red Label (pkt)", "Coffee (pkt)", "Nescafe (pkt)", "Dudh Powder (pkt)", "Bournvita (pkt)", "Horlicks (pkt)", "Shahad (btl)"]], ["Dairy aur Bread", ["Dudh (pkt)", "Dahi (pkt)", "Paneer (pkt)", "Chaas (pkt)", "Lassi (pkt)", "Ande (dozen)", "Ande (pc)", "Bread (pkt)", "Pav (pkt)", "Bun (pkt)", "Cheese (pkt)", "Cream (pkt)"]], ["Biscuit aur Snacks", ["Parle-G (pkt)", "Good Day (pkt)", "Marie (pkt)", "Hide & Seek (pkt)", "Bourbon (pkt)", "Monaco (pkt)", "Krack Jack (pkt)", "50-50 (pkt)", "Tiger (pkt)", "Oreo (pkt)", "Rusk (pkt)", "Kurkure (pkt)", "Lays (pkt)", "Bingo (pkt)", "Uncle Chips (pkt)", "Namkeen (pkt)", "Bhujia (pkt)", "Mixture (pkt)", "Papad (pkt)", "Maggi (pkt)", "Yippee (pkt)", "Pasta (pkt)", "Cornflakes (pkt)", "Oats (pkt)", "Popcorn (pkt)"]], ["Toffee aur Chocolate", ["Dairy Milk (pc)", "5 Star (pc)", "Kitkat (pc)", "Munch (pc)", "Perk (pc)", "Toffee (pc)", "Eclairs (pc)", "Pulse (pc)", "Mango Bite (pc)", "Lollipop (pc)", "Chewing Gum (pc)", "Mints (pkt)", "Rasgulla (tin)", "Gulab Jamun (tin)"]], ["Cold Drink aur Juice", ["Pepsi (btl)", "Coca Cola (btl)", "Sprite (btl)", "Thums Up (btl)", "Fanta (btl)", "Limca (btl)", "7Up (btl)", "Mirinda (btl)", "Maaza (btl)", "Slice (btl)", "Frooti (pc)", "Real Juice (pkt)", "Pani Bottle (btl)", "Soda (btl)", "Glucon-D (pkt)", "Tang (pkt)", "Rooh Afza (btl)", "Energy Drink (pc)"]], ["Safai ka Saman", ["Surf Excel (pkt)", "Ariel (pkt)", "Tide (pkt)", "Wheel (pkt)", "Rin (pkt)", "Ghadi (pkt)", "Nirma (pkt)", "Washing Powder (kg)", "Kapde ka Sabun (pc)", "Vim Bar (pc)", "Vim Liquid (pkt)", "Pril (pkt)", "Harpic (btl)", "Domex (btl)", "Lizol (btl)", "Colin (btl)", "Phenyl (btl)", "Naphthalene (pkt)", "Jhadu (pc)", "Pocha (pc)", "Scrub (pc)", "Dustbin Bag (pkt)", "Odonil (pc)", "Good Knight (pc)", "Hit Spray (pc)", "All Out (pc)", "Mortein (pc)"]], ["Sabun, Shampoo, Paste", ["Lux (pc)", "Lifebuoy (pc)", "Dettol Sabun (pc)", "Dove (pc)", "Pears (pc)", "Cinthol (pc)", "Santoor (pc)", "Medimix (pc)", "Godrej No.1 (pc)", "Hamam (pc)", "Shampoo Sachet (pc)", "Clinic Plus (btl)", "Head & Shoulders (btl)", "Sunsilk (btl)", "Colgate (pkt)", "Pepsodent (pkt)", "Close Up (pkt)", "Dabur Red (pkt)", "Vicco (pkt)", "Toothbrush (pc)", "Parachute Tel (btl)", "Almond Tel (btl)", "Amla Tel (btl)", "Vaseline (pc)", "Fair & Lovely (pc)", "Boroplus (pc)", "Powder (pc)", "Deodorant (pc)", "Razor (pc)", "Shaving Cream (pc)", "Sanitary Pad (pkt)", "Hair Colour (pkt)", "Mehndi (pkt)", "Kajal (pc)", "Bindi (pkt)", "Sindoor (pc)", "Kanghi (pc)"]], ["Puja aur Ghar", ["Agarbatti (pkt)", "Dhoop (pkt)", "Kapoor (pkt)", "Roli Moli (pkt)", "Mauli (pc)", "Diya (pc)", "Mombatti (pkt)", "Machis (pkt)", "Rui Batti (pkt)", "Gangajal (btl)", "Lighter (pc)", "Battery (pc)", "Bulb (pc)", "Torch (pc)", "Fevicol (pc)"]], ["Stationery", ["Copy (pc)", "Register (pc)", "Pen (pc)", "Pencil (pc)", "Eraser (pc)", "Sharpener (pc)", "Fevistick (pc)", "Scale (pc)", "Rang Box (pc)"]], ["Plastic aur Packing", ["Poly Bag (pkt)", "Foil (pc)", "Tissue (pkt)", "Thali Plate (pkt)", "Glass (pkt)", "Cup (pkt)", "Straw (pkt)", "Rassi (pc)", "Tape Roll (pc)", "Cling Film (pc)"]], ["Sabji aur Phal", ["Aloo (kg)", "Pyaaz (kg)", "Tamatar (kg)", "Lahsun (kg)", "Adrak (kg)", "Hari Mirch (kg)", "Nimbu (pc)", "Dhaniya Patta (gaddi)", "Kheera (kg)", "Gajar (kg)", "Gobhi (pc)", "Palak (gaddi)", "Bhindi (kg)", "Baingan (kg)", "Kela (dozen)", "Seb (kg)"]], ["Dry Fruit", ["Kaju (pkt)", "Badam (pkt)", "Kishmish (pkt)", "Akhrot (pkt)", "Pista (pkt)", "Makhana (pkt)", "Khajoor (pkt)", "Munakka (pkt)", "Mungfali (kg)", "Nariyal (pc)"]]];
 try{D=JSON.parse(localStorage.getItem(K))}catch(x){}
 if(!D||!D.items)D={items:[],sales:[],cust:[],led:[]};
 function save(){try{localStorage.setItem(K,JSON.stringify(D))}catch(x){}}
 function $(s){return document.querySelector(s)}
-function E(s){return String(s).replace(/[&<>]/g,function(c){return c=='&'?'&amp;':c=='<'?'&lt;':'&gt;'})}
-function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,5)}
+function E(s){return String(s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+function nv(v){return v==null||isNaN(v)?'':v}
+function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,8)}
 function rs(n){return '₹'+(Math.round(n*100)/100).toLocaleString('en-IN')}
 function num(id){var v=parseFloat($(id).value);return isNaN(v)?0:v}
 function today(t){return new Date(t).toDateString()==new Date().toDateString()}
 function bal(c){return D.led.filter(function(l){return l.cid==c}).reduce(function(s,l){return s+(l.type=='u'?l.amt:-l.amt)},0)}
 function item(i){return D.items.find(function(x){return x.id==i})}
-function go(t){tab=t;oc=null;dl=null;render()}
+function go(t){tab=t;oc=null;dl=null;ed=null;cat=false;pm=false;render()}
 document.querySelectorAll('nav button').forEach(function(b){b.onclick=function(){go(b.dataset.t)}});
 function render(){
 $('#v').innerHTML=({sale:vSale,stock:vStock,khata:vKhata,hisab:vHisab})[tab]();
 document.querySelectorAll('nav button').forEach(function(b){b.className=b.dataset.t==tab?'on':''});
+cbar();
 }
-function tg(){$('#sc').style.display=$('#sp').value=='ud'?'block':'none'}
+function trk(i){return i.tr!==false}
 function say(t,e){$('#m').innerHTML='<div class='+(e?'er':'ok')+'>'+t+'</div>'}
-function vSale(){
-var o=D.items.map(function(i){return `<option value=${i.id}>${E(i.name)} (${i.qty} bacha) ${rs(i.rate)}</option>`}).join('');
-var c=D.cust.map(function(x){return `<option value=${x.id}>${E(x.name)}</option>`}).join('');
-var m=msg;msg='';
-var f=D.items.length?`<label>Item</label><select id=si>${o}</select><label>Matra</label><input id=sq type=number inputmode=decimal value=1><label>Payment</label><select id=sp onchange=tg()><option value=cash>Cash</option><option value=ud>Udhaar</option></select><div id=sc style='display:none'>${c?`<label>Customer</label><select id=sw>${c}</select>`:`<p class=mu>Pehle Khata tab mein customer add karo.</p>`}</div><button class=pri onclick=doSale()>Bikri likho</button>`:`<p class=mu>Pehle Stock tab mein item add karo.</p>`;
-var t=D.sales.filter(function(s){return today(s.t)}).reverse().map(function(s){return `<div class=row><span>${E(s.name)} x ${s.qty}<br><small>${s.pay=='ud'?'Udhaar':'Cash'}</small></span><b>${rs(s.amt)}</b></div>`}).join('')||`<p class=mu>Aaj abhi koi bikri nahi.</p>`;
-return `<div class=cd><h2>Nayi bikri</h2>${f}<div id=m>${m}</div></div><div class=cd><h2>Aaj ki bikri</h2>${t}</div>`;
+function cnt(){var c={},lim=Date.now()-30*864e5;D.sales.forEach(function(s){if(s.t>=lim){var k=s.iid||s.name;c[k]=(c[k]||0)+1}});return c}
+function cartN(){return Object.keys(cart).filter(function(k){return item(k)}).length}
+function cartTot(){var t=0;for(var k in cart){var i=item(k);if(i)t+=i.rate*cart[k]}return Math.round(t*100)/100}
+function rowsHtml(){
+var c=cnt(),q=qv.trim().toLowerCase();
+var l=D.items.filter(function(i){return !q||i.name.toLowerCase().indexOf(q)>=0}).sort(function(a,b){return ((c[b.id]||0)+(c[b.name]||0))-((c[a.id]||0)+(c[a.name]||0))||a.name.localeCompare(b.name)});
+if(!l.length)return `<p class=mu>Koi item nahi mila.</p>`;
+return l.map(function(i){var n=cart[i.id]||0,low=trk(i)&&i.qty<=i.min;
+return `<div class=row><span style='flex:1;min-width:0'><b>${E(i.name)}</b><br><small>${rs(i.rate)}${trk(i)?' | bacha: '+i.qty:''}</small>${low?' <small class=rd>kam hai</small>':''}</span>${n?`<span class=stp><button class=sm data-i=${i.id} onclick=cm(this.dataset.i)>-</button><b data-i=${i.id} onclick=cq2(this.dataset.i)>${n}</b><button class=sm data-i=${i.id} onclick=cp(this.dataset.i)>+</button></span>`:`<button class=sm data-i=${i.id} onclick=cp(this.dataset.i)>+ Add</button>`}</div>`}).join('');
 }
-function doSale(){
-var i=item($('#si').value),q=num('#sq'),ud=$('#sp').value=='ud',w=ud&&$('#sw')?$('#sw').value:'';
-if(!i||q<=0)return say('Matra sahi daalo.',1);
-if(q>i.qty)return say('Itna stock nahi hai ('+i.qty+' bacha).',1);
-if(ud&&!w)return say('Customer chuno.',1);
-var a=q*i.rate;
-i.qty=Math.round((i.qty-q)*1000)/1000;
-D.sales.push({id:uid(),t:Date.now(),name:i.name,qty:q,amt:a,pr:q*(i.rate-(i.cost||0)),pay:ud?'ud':'cash'});
-if(ud)D.led.push({id:uid(),cid:w,type:'u',amt:a,t:Date.now(),note:i.name+' x '+q});
-save();msg='<div class=ok>Ho gaya: '+rs(a)+'</div>';render();
+function bills(f){var o=[],m={};D.sales.filter(f).forEach(function(s){var b=s.bid||s.id;if(!m[b]){m[b]={bid:b,pay:s.pay,amt:0,parts:[]};o.push(m[b])}m[b].amt+=s.amt;m[b].parts.push(s.name+' x '+s.qty)});return o}
+function todayCard(){
+var t=bills(function(s){return today(s.t)}).reverse().map(function(b){return `<div class=row><span>${E(b.parts.join(', '))}<br><small>${b.pay=='ud'?'Udhaar':'Cash'}</small></span><span style='display:flex;gap:8px;align-items:center'><b>${rs(b.amt)}</b><button class=sm data-i=${b.bid} onclick=undo(this.dataset.i)>Undo</button></span></div>`}).join('')||`<p class=mu>Aaj abhi koi bikri nahi.</p>`;
+return `<div class=cd><h2>Aaj ki bikri</h2>${t}</div>`;
+}
+function custRows(){
+var q=cq.trim().toLowerCase();
+var l=D.cust.filter(function(c){return !q||c.name.toLowerCase().indexOf(q)>=0}).sort(function(a,b){return bal(b.id)-bal(a.id)}).slice(0,30).map(function(c){return `<div class=row data-i=${c.id} onclick=fin(this.dataset.i)><b>${E(c.name)}</b><b class='${bal(c.id)>0?'rd':''}'>${rs(bal(c.id))}</b></div>`}).join('');
+var ex=D.cust.some(function(c){return c.name.toLowerCase()==q});
+var nw=q&&!ex?`<button class=pri onclick=fnew()>"${E(cq.trim())}" naya customer jodo aur udhaar likho</button>`:'';
+return (l+nw)||`<p class=mu>Abhi koi customer nahi. Upar naam likho.</p>`;
+}
+function vSale(){
+var m=msg;msg='';
+if(!D.items.length)return `<div class=cd><h2>Nayi bikri</h2><p class=mu>Pehle Stock tab mein item jodo. Wahan "Ready list" se ek saath bahut saare items jod sakte ho.</p><div id=m>${m}</div></div>`+todayCard();
+if(pm)return `<div class=cd><h2>Udhaar: ${rs(cartTot())}</h2><label>Customer ka naam</label><input id=cn2 placeholder='Naam likho ya neeche se chuno' value="${E(cq)}" oninput=fc(this.value)><div id=cl>${custRows()}</div><button class=sec style='margin-top:8px' onclick=pcx()>Wapas</button></div>`;
+return `<div id=m>${m}</div><div class=cd><input id=qs placeholder='Item dhundo...' value="${E(qv)}" oninput=fq(this.value)><div id=il>${rowsHtml()}</div></div>`+todayCard();
+}
+function fq(v){qv=v;$('#il').innerHTML=rowsHtml()}
+function fc(v){cq=v;$('#cl').innerHTML=custRows()}
+function cp(i){cart[i]=Math.round(((cart[i]||0)+1)*1000)/1000;render()}
+function cm(i){var n=(cart[i]||0)-1;if(n<=0)delete cart[i];else cart[i]=Math.round(n*1000)/1000;render()}
+function cq2(i){var v=prompt('Kitni matra? (0 likho to hat jayega)',cart[i]);if(v===null)return;v=parseFloat(String(v).replace(',','.'));if(isNaN(v)||v<=0)delete cart[i];else cart[i]=v;render()}
+function cclr(){cart={};pm=false;render()}
+function pcx(){pm=false;render()}
+function chk(u){if(!cartN())return;if(u){pm=true;cq='';render();window.scrollTo(0,0)}else finish('')}
+function fin(c){finish(c)}
+function fnew(){var n=cq.trim();if(!n)return;var c={id:uid(),name:n,ph:''};D.cust.push(c);finish(c.id)}
+function cbar(){
+var b=$('#cb'),n=cartN();
+if(tab!='sale'||!n||pm){b.style.display='none';return}
+b.style.display='block';
+b.innerHTML=`<div style='display:flex;gap:8px;align-items:center'><div style='flex:1'><small>${n} item</small><div class=big style='margin:0'>${rs(cartTot())}</div></div><button class=pri style='width:auto;margin:0' onclick=chk(0)>Paid</button><button class=sm style='padding:11px 14px' onclick=chk(1)>Udhaar</button><button class=sm onclick=cclr()>X</button></div>`;
+}
+function finish(cid){
+var ks=Object.keys(cart).filter(function(k){return item(k)});if(!ks.length)return;
+var bid=uid(),t=Date.now(),tot=0,parts=[],warn=[];
+ks.forEach(function(k){var i=item(k),q=cart[k],a=Math.round(q*i.rate*100)/100,ds=0;
+if(trk(i)){ds=Math.min(q,Math.max(0,i.qty));if(q>i.qty)warn.push(i.name+' ('+Math.max(0,i.qty)+' bacha tha)');i.qty=Math.round((i.qty-ds)*1000)/1000}
+D.sales.push({id:uid(),bid:bid,iid:i.id,t:t,name:i.name,qty:q,amt:a,pr:q*(i.rate-(i.cost||0)),pay:cid?'ud':'cash',ds:ds});
+tot+=a;parts.push(i.name+' x '+q)});
+if(cid)D.led.push({id:uid(),sid:bid,cid:cid,type:'u',amt:Math.round(tot*100)/100,t:t,note:parts.join(', ')});
+cart={};pm=false;cq='';save();
+msg='<div class=ok>Ho gaya: '+rs(tot)+(cid?' (udhaar)':'')+(warn.length?'<br><small>Stock kam tha: '+E(warn.join(', '))+'. Stock sahi kar lena.</small>':'')+'</div>';
+render();window.scrollTo(0,0);
+}
+function undo(id){
+var ls=D.sales.filter(function(x){return (x.bid||x.id)==id});if(!ls.length)return;
+var tot=ls.reduce(function(s,x){return s+x.amt},0),ud=ls[0].pay=='ud';
+if(!confirm('Ye bikri hatani hai?\n'+ls.map(function(x){return x.name+' x '+x.qty}).join(', ')+' = '+rs(tot)+'\n\nStock wapas jud jayega'+(ud?' aur customer ka udhaar kam ho jayega.':'.')))return;
+var miss=0;
+ls.forEach(function(s){var it=s.iid?item(s.iid):D.items.find(function(x){return x.name==s.name});var back=s.ds!=null?s.ds:s.qty;
+if(it){if(trk(it))it.qty=Math.round((it.qty+back)*1000)/1000}else if(back>0)miss++});
+var li=D.led.findIndex(function(l){return l.sid==id});
+if(li<0&&ud&&ls.length==1){var s=ls[0],bd=5000;D.led.forEach(function(l,k){if(!l.sid&&l.type=='u'&&l.amt==s.amt&&l.note==s.name+' x '+s.qty&&Math.abs(l.t-s.t)<bd){bd=Math.abs(l.t-s.t);li=k}})}
+if(li>=0)D.led.splice(li,1);
+D.sales=D.sales.filter(function(x){return (x.bid||x.id)!=id});
+save();msg='<div class=ok>Bikri hata di'+(miss?'. Kuch item nahi mile, unka stock wapas nahi juda.':'. Stock wapas jud gaya.')+'</div>';render();
+}
+function ei(i){ed=i;dl=null;render();window.scrollTo(0,0)}
+function eiX(){ed=null;render()}
+function eiS(){
+var x=item(ed);if(!x){ed=null;return render()}
+var n=$('#en').value.trim(),r=num('#er');
+if(!n||r<=0){$('#em').innerHTML='<div class=er>Naam aur bikri rate sahi daalo.</div>';return}
+var qs=$('#eq').value.trim();x.name=n;x.rate=r;x.cost=Math.max(0,num('#ec'));x.tr=qs!=='';x.qty=qs===''?0:Math.max(0,num('#eq'));x.min=$('#emn').value.trim()===''?2:Math.max(0,num('#emn'));
+ed=null;save();render();
+}
+function dcu(){
+var c=D.cust.find(function(x){return x.id==oc});if(!c)return;
+var b=bal(oc),n=D.led.filter(function(l){return l.cid==oc}).length;
+if(!confirm(c.name+' ko delete karna hai?\n\n'+(Math.abs(b)>0.004?(b>0?'Iska '+rs(b)+' baaki hai. ':'Iska '+rs(-b)+' advance jama hai. '):'')+'Khata ki '+n+' entry bhi hat jayengi.'))return;
+D.cust=D.cust.filter(function(x){return x.id!=oc});
+D.led=D.led.filter(function(l){return l.cid!=oc});
+oc=null;save();render();
+}
+function rsF(inp){
+var f=inp.files&&inp.files[0];if(!f)return;
+var r=new FileReader();
+r.onerror=function(){alert('File padh nahi paye.');inp.value=''};
+r.onload=function(){
+var d;try{d=JSON.parse(r.result)}catch(x){d=null}
+if(!d||!Array.isArray(d.items)||!Array.isArray(d.sales)||!Array.isArray(d.cust)||!Array.isArray(d.led)){alert('Ye sahi dukan backup file nahi hai.');inp.value='';return}
+if(!confirm('Backup wapas lane se abhi ka saara data badal jayega.\n\nBackup mein: '+d.items.length+' item, '+d.cust.length+' customer, '+d.sales.length+' bikri.\n\nPakka?')){inp.value='';return}
+try{localStorage.setItem(K+'_prev',JSON.stringify(D))}catch(x){}
+D=d;save();tab='sale';oc=null;dl=null;ed=null;cart={};pm=false;cat=false;
+msg='<div class=ok>Backup wapas aa gaya: '+d.items.length+' item, '+d.cust.length+' customer.</div>';render();
+};
+r.readAsText(f);
 }
 function vStock(){
-var l=D.items.map(function(i){var low=i.qty<=i.min;return `<div class=row><span><b>${E(i.name)}</b><br><small>${rs(i.rate)} | bacha: </small><b class='${low?'rd':''}'>${i.qty}</b>${low?' <small class=rd>kam hai</small>':''}</span><span style='display:flex;gap:6px'><input id=a${i.id} type=number inputmode=decimal placeholder='+' style='width:70px'><button class=sm data-i=${i.id} onclick=addQ(this.dataset.i)>Add</button><button class=sm data-i=${i.id} onclick=del(this.dataset.i)>${dl==i.id?'Pakka?':'X'}</button></span></div>`}).join('')||`<p class=mu>Abhi koi item nahi.</p>`;
-return `<div class=cd><h2>Naya item</h2><label>Naam</label><input id=n><div class=two><div><label>Bikri rate</label><input id=r type=number inputmode=decimal></div><div><label>Kharid rate (optional)</label><input id=c type=number inputmode=decimal></div></div><div class=two><div><label>Stock matra</label><input id=q type=number inputmode=decimal></div><div><label>Kam stock alert</label><input id=mn type=number inputmode=decimal value=2></div></div><button class=pri onclick=addI()>Item jodo</button></div><div class=cd><h2>Stock list</h2>${l}</div>`;
+if(cat)return vCat();
+var sm=smsg;smsg='';
+var l=D.items.map(function(i){var t=trk(i),low=t&&i.qty<=i.min;return `<div class=row style='flex-wrap:wrap'><span><b>${E(i.name)}</b><br><small>${rs(i.rate)}${t?' | bacha: ':' | stock nahi likha'}</small>${t?`<b class='${low?'rd':''}'>${i.qty}</b>`:''}${low?' <small class=rd>kam hai</small>':''}</span><span style='display:flex;gap:6px;flex:1 1 100%;justify-content:flex-end'><input id=a${i.id} type=number inputmode=decimal placeholder='+' style='width:70px'><button class=sm data-i=${i.id} onclick=addQ(this.dataset.i)>Add</button><button class=sm data-i=${i.id} onclick=ei(this.dataset.i)>Edit</button><button class=sm data-i=${i.id} onclick=del(this.dataset.i)>${dl==i.id?'Pakka?':'X'}</button></span></div>`}).join('')||`<p class=mu>Abhi koi item nahi.</p>`;
+var e=ed?item(ed):null;if(ed&&!e)ed=null;
+var ef=e?`<div class=cd><h2>Item badlo</h2><label>Naam</label><input id=en value="${E(e.name)}"><div class=two><div><label>Bikri rate</label><input id=er type=number inputmode=decimal value="${nv(e.rate)}"></div><div><label>Kharid rate (optional)</label><input id=ec type=number inputmode=decimal value="${e.cost?e.cost:''}"></div></div><div class=two><div><label>Stock matra (khali = stock nahi ginna)</label><input id=eq type=number inputmode=decimal value="${trk(e)?nv(e.qty):''}"></div><div><label>Kam stock alert</label><input id=emn type=number inputmode=decimal value="${nv(e.min)}"></div></div><div id=em></div><button class=pri onclick=eiS()>Save karo</button><button class='sec' style='margin-top:8px' onclick=eiX()>Cancel</button></div>`:'';
+return `${sm?'<div class=cd>'+sm+'</div>':''}${ef}<div class=cd><h2>Ready list</h2><p class=mu>Aata, daal, tel, masale, biscuit... 273 se zyada items pehle se likhe hain. Bas jo bechte ho unka rate daalo.</p><button class=pri onclick=oc2()>Ready list se items jodo</button></div><div class=cd><h2>Naya item</h2><label>Naam</label><input id=n><label>Bikri rate</label><input id=r type=number inputmode=decimal><details><summary class=mu style='margin-top:10px'>Aur options (stock, kharid rate)</summary><div class=two><div><label>Stock matra</label><input id=q type=number inputmode=decimal></div><div><label>Kharid rate</label><input id=c type=number inputmode=decimal></div></div><label>Kam stock alert</label><input id=mn type=number inputmode=decimal value=2></details><button class=pri onclick=addI()>Item jodo</button></div><div class=cd><h2>Stock list</h2>${l}</div>`;
 }
-function addI(){var n=$('#n').value.trim();if(!n||num('#r')<=0)return;D.items.push({id:uid(),name:n,rate:num('#r'),cost:num('#c'),qty:num('#q'),min:num('#mn')});save();render()}
-function addQ(i){var v=num('#a'+i);if(v<=0)return;var x=item(i);x.qty=Math.round((x.qty+v)*1000)/1000;save();render()}
-function del(i){if(dl==i){D.items=D.items.filter(function(x){return x.id!=i});dl=null;save()}else dl=i;render()}
+function addI(){var n=$('#n').value.trim();if(!n||num('#r')<=0)return;var qs=$('#q').value.trim();D.items.push({id:uid(),name:n,rate:num('#r'),cost:num('#c'),qty:qs===''?0:num('#q'),min:$('#mn').value.trim()===''?2:num('#mn'),tr:qs!==''});save();render();$('#n').focus()}
+function oc2(){cat=true;render();window.scrollTo(0,0)}
+function cx(){cat=false;render()}
+function vCat(){
+var have={};D.items.forEach(function(i){have[i.name.toLowerCase()]=1});
+var h=CAT.map(function(g){var r=g[1].filter(function(n){return !have[n.toLowerCase()]}).map(function(n){return `<div class=row data-n="${E(n.toLowerCase())}"><span>${E(n)}</span><input class=cr type=number inputmode=decimal placeholder='Rate' data-n="${E(n)}" style='width:90px'></div>`}).join('');return r?`<div class=cd><h2>${g[0]}</h2>${r}</div>`:''}).join('');
+return `<button class=lk onclick=cx()>&larr; Wapas</button><div class=cd><h2>Ready list</h2><p class=mu>Jo items bechte ho unke saamne rate likho. Baaki khali chhod do. Stock baad mein bhi daal sakte ho.</p><input placeholder='Dhundo...' oninput=fcat(this.value)><button class=pri onclick=cadd()>Rate wale items jodo</button></div>${h||'<p class=mu>Saare items pehle se jude hue hain.</p>'}<button class=pri onclick=cadd()>Rate wale items jodo</button>`;
+}
+function fcat(v){var q=v.trim().toLowerCase();document.querySelectorAll('#v .row[data-n]').forEach(function(r){r.style.display=r.dataset.n.indexOf(q)>=0?'':'none'})}
+function cadd(){
+var have={},n=0;D.items.forEach(function(i){have[i.name.toLowerCase()]=1});
+document.querySelectorAll('input.cr').forEach(function(x){var r=parseFloat(x.value),nm=x.dataset.n;if(isNaN(r)||r<=0||have[nm.toLowerCase()])return;D.items.push({id:uid(),name:nm,rate:r,cost:0,qty:0,min:2,tr:false});have[nm.toLowerCase()]=1;n++});
+if(!n){alert('Kisi item ke saamne rate nahi likha.');return}
+cat=false;smsg='<div class=ok style="margin:0">'+n+' item jud gaye. Ab Bikri tab se bech sakte ho.</div>';save();render();window.scrollTo(0,0);
+}
+function addQ(i){var v=num('#a'+i);if(v<=0)return;var x=item(i);if(!trk(x)){x.tr=true;x.qty=0}x.qty=Math.round((x.qty+v)*1000)/1000;save();render()}
+function del(i){if(ed==i)ed=null;delete cart[i];if(dl==i){D.items=D.items.filter(function(x){return x.id!=i});dl=null;save()}else dl=i;render()}
 function vKhata(){
 if(oc){var c=D.cust.find(function(x){return x.id==oc});if(!c){oc=null;return vKhata()}
 var h=D.led.filter(function(l){return l.cid==oc}).sort(function(a,b){return b.t-a.t}).map(function(l){var u=l.type=='u';return `<div class=row><span>${u?'Udhaar':'Jama'} ${E(l.note||'')}<br><small>${new Date(l.t).toLocaleDateString('en-IN')}</small></span><b class='${u?'rd':'gr'}'>${u?'+':'-'}${rs(l.amt)}</b></div>`}).join('')||`<p class=mu>Abhi koi entry nahi.</p>`;
-return `<button class=lk onclick=back()>&larr; Wapas</button><div class=cd><h2>${E(c.name)} ${c.ph?'<small>'+E(c.ph)+'</small>':''}</h2><div class=big>Baaki: ${rs(bal(oc))}</div><label>Rakam</label><input id=ka type=number inputmode=decimal><div class=two><button class=pri onclick=ent(1)>Udhaar diya</button><button class=pri onclick=ent(0)>Jama hua</button></div></div><div class=cd><h2>Hisaab</h2>${h}</div>`}
+return `<button class=lk onclick=back()>&larr; Wapas</button><div class=cd><h2>${E(c.name)} ${c.ph?'<small>'+E(c.ph)+'</small>':''}</h2><div class=big>Baaki: ${rs(bal(oc))}</div><label>Rakam</label><input id=ka type=number inputmode=decimal><div class=two><button class=pri onclick=ent(1)>Udhaar diya</button><button class=pri onclick=ent(0)>Jama hua</button></div></div><div class=cd><h2>Hisaab</h2>${h}</div><button class=sec style='color:var(--rd)' onclick=dcu()>Customer delete karo</button>`}
 var l=D.cust.slice().sort(function(a,b){return bal(b.id)-bal(a.id)}).map(function(x){return `<div class=row data-i=${x.id} onclick=op(this.dataset.i)><span><b>${E(x.name)}</b><br><small>${E(x.ph||'')}</small></span><b class='${bal(x.id)>0?'rd':''}'>${rs(bal(x.id))}</b></div>`}).join('')||`<p class=mu>Abhi koi customer nahi.</p>`;
 var tot=D.cust.reduce(function(s,x){return s+bal(x.id)},0);
 return `<div class=cd><h2>Naya customer</h2><label>Naam</label><input id=cn><label>Phone (optional)</label><input id=cp type=tel><button class=pri onclick=addC()>Customer jodo</button></div><div class=cd><h2>Khata</h2><p class=mu>Kul baaki: <b>${rs(tot)}</b></p>${l}</div>`;
@@ -93,11 +204,12 @@ var sum=function(a,k){return a.reduce(function(t,x){return t+x[k]},0)};
 var cash=sum(s.filter(function(x){return x.pay!='ud'}),'amt'),ud=sum(s.filter(function(x){return x.pay=='ud'}),'amt');
 var jm=D.led.filter(function(l){return l.type=='j'&&today(l.t)}).reduce(function(t,l){return t+l.amt},0);
 var n=new Date(),ms=D.sales.filter(function(x){var d=new Date(x.t);return d.getMonth()==n.getMonth()&&d.getFullYear()==n.getFullYear()});
-var low=D.items.filter(function(i){return i.qty<=i.min}).map(function(i){return `<div class=row><span>${E(i.name)}</span><b class=rd>${i.qty} bacha</b></div>`}).join('')||`<p class=mu>Sab stock theek hai.</p>`;
+var low=D.items.filter(function(i){return trk(i)&&i.qty<=i.min}).map(function(i){return `<div class=row><span>${E(i.name)}</span><b class=rd>${i.qty} bacha</b></div>`}).join('')||`<p class=mu>Sab stock theek hai.</p>`;
 var tot=D.cust.reduce(function(t,x){return t+bal(x.id)},0);
-return `<div class=cd><h2>Aaj ka hisaab</h2><div class=stat><div>Kul bikri<b>${rs(sum(s,'amt'))}</b></div><div>Munafa<b>${rs(sum(s,'pr'))}</b></div><div>Cash aaya<b>${rs(cash+jm)}</b></div><div>Udhaar diya<b>${rs(ud)}</b></div></div><p><small>Munafa tabhi sahi hai jab item mein kharid rate daala ho.</small></p></div><div class=cd><h2>Is mahine</h2><div class=stat><div>Bikri<b>${rs(sum(ms,'amt'))}</b></div><div>Munafa<b>${rs(sum(ms,'pr'))}</b></div></div><p class=mu>Kul baaki (khata): <b>${rs(tot)}</b></p></div><div class=cd><h2>Kam stock</h2>${low}</div><button class=sec onclick=bk()>Backup download karo</button>`;
+return `<div class=cd><h2>Aaj ka hisaab</h2><div class=stat><div>Kul bikri<b>${rs(sum(s,'amt'))}</b></div><div>Munafa<b>${rs(sum(s,'pr'))}</b></div><div>Cash aaya<b>${rs(cash+jm)}</b></div><div>Udhaar diya<b>${rs(ud)}</b></div></div><p><small>Munafa tabhi sahi hai jab item mein kharid rate daala ho.</small></p></div><div class=cd><h2>Is mahine</h2><div class=stat><div>Bikri<b>${rs(sum(ms,'amt'))}</b></div><div>Munafa<b>${rs(sum(ms,'pr'))}</b></div></div><p class=mu>Kul baaki (khata): <b>${rs(tot)}</b></p></div><div class=cd><h2>Kam stock</h2>${low}</div><button class=sec onclick=bk()>Backup download karo</button><button class=sec style='margin-top:8px' onclick="document.getElementById('rf').click()">Backup wapas lao (restore)</button><input id=rf type=file accept='application/json,.json' style='display:none' onchange=rsF(this)>`;
 }
 function bk(){var a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(D)],{type:'application/json'}));a.download='dukan-backup.json';a.click()}
 try{navigator.storage.persist()}catch(x){}
+try{if('serviceWorker' in navigator&&location.protocol.indexOf('http')==0)window.addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){})})}catch(x){}
 render();
 </script></body></html>
