@@ -2,7 +2,7 @@ name: Build APK
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'feature/**']
   workflow_dispatch:
 
 permissions:
@@ -25,7 +25,7 @@ jobs:
         run: flutter create --platforms=android --org com.dukan --project-name dukan app
       - name: Add app code
         run: |
-          cp app_src/main.dart app/lib/main.dart
+          cp app_src/*.dart app/lib/
           cp app_src/pubspec.yaml app/pubspec.yaml
           rm -rf app/test
           sed -i 's/android:label="[^"]*"/android:label="Dukan"/' app/android/app/src/main/AndroidManifest.xml
@@ -33,10 +33,21 @@ jobs:
         working-directory: app
         run: |
           flutter pub get
-          flutter build apk --release
+          flutter build apk --release --build-number=${{ github.run_number }}
+      - name: Sign APK with the permanent Dukan key
+        env:
+          KS_B64: ${{ secrets.DUKAN_KEYSTORE_B64 }}
+          KS_PASS: ${{ secrets.DUKAN_KEYSTORE_PASS }}
+        run: |
+          if [ -z "$KS_B64" ] || [ -z "$KS_PASS" ]; then echo "Signing secrets are missing"; exit 1; fi
+          echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/dukan.p12"
+          APKSIGNER=$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          "$APKSIGNER" sign --ks "$RUNNER_TEMP/dukan.p12" --ks-type PKCS12 --ks-pass env:KS_PASS --ks-key-alias dukan --out app-release.apk app/build/app/outputs/flutter-apk/app-release.apk
+          "$APKSIGNER" verify --print-certs app-release.apk
       - name: Publish APK
+        if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.run_number }}
           name: Dukan APK build ${{ github.run_number }}
-          files: app/build/app/outputs/flutter-apk/app-release.apk
+          files: app-release.apk
