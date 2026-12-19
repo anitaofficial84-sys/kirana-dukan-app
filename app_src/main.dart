@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'catalog.dart';
+import 'emoji.dart';
 
 const ink = Color(0xFF111111);
 const paper = Color(0xFFFFFFFF);
@@ -663,6 +664,8 @@ class _SellPageState extends State<SellPage> {
                         return Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
                           child: Row(children: [
+                            AnimEmoji(it.name),
+                            const SizedBox(width: 8),
                             Expanded(
                               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                                 Text(it.name, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
@@ -1102,6 +1105,8 @@ class _ItemsPageState extends State<ItemsPage> {
                         return Padding(
                           padding: const EdgeInsets.only(left: 20, right: 4, top: 8, bottom: 8),
                           child: Row(children: [
+                            AnimEmoji(it.name),
+                            const SizedBox(width: 8),
                             Expanded(
                               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                                 Text(it.name, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
@@ -1187,6 +1192,8 @@ class _CatalogPageState extends State<CatalogPage> {
           key: ValueKey(n),
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
           child: Row(children: [
+            AnimEmoji(n, size: 24),
+            const SizedBox(width: 8),
             Expanded(child: Text(n, style: const TextStyle(fontSize: 15))),
             SizedBox(
               width: 100,
