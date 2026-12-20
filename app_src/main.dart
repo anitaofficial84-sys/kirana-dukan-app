@@ -592,7 +592,7 @@ class _BarcodeScannerPageState extends State<BarcodeScannerPage> {
           MobileScanner(
             controller: controller,
             onDetect: onDetect,
-            errorBuilder: (context, error, child) {
+            errorBuilder: (context, error) {
               final message = error.errorCode == MobileScannerErrorCode.permissionDenied
                   ? 'Camera permission is off. Go back and use manual search, or enable Camera permission in Android settings.'
                   : 'Camera is unavailable. Go back and use manual search.';
