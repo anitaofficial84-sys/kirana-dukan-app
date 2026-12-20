@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
+import 'package:speech_to_text/speech_to_text.dart' as stt;
 import 'catalog.dart';
 import 'emoji.dart';
 
@@ -94,6 +95,23 @@ class Item {
   String get stockText => !track ? 'Stock not tracked' : (stock <= 0 ? 'Out of stock' : '${qty(stock)} in stock');
 }
 
+/// Matches spoken item names and optional numeric quantities to existing products.
+Map<String, double> parseVoiceCart(String phrase, List<Item> items) {
+  final text = phrase.toLowerCase().replaceAll(RegExp(r'[^a-z0-9 .]'), ' ');
+  final result = <String, double>{};
+  for (final item in items) {
+    final name = item.name.toLowerCase().trim();
+    if (name.isEmpty || !text.contains(name)) continue;
+    final escaped = RegExp.escape(name);
+    final before = RegExp(r'(\d+(?:[.]\d+)?)\s+' + escaped).firstMatch(text);
+    final after = RegExp(escaped + r'\s+(\d+(?:[.]\d+)?)').firstMatch(text);
+    final amount = before?.group(1) ?? after?.group(1);
+    final n = amount == null ? 1.0 : (double.tryParse(amount) ?? 1.0);
+    if (n > 0) result[item.id] = n;
+  }
+  return result;
+}
+
 class Cust {
   String id, name, phone;
   Cust(this.id, this.name, this.phone);
@@ -163,6 +181,22 @@ class Sale {
         cid: j['cid'] as String?,
         eid: j['eid'] as String?,
       );
+}
+
+/// Offline reorder target based on the last 30 days of recorded sold quantities.
+double suggestedReorderQty(Item item, List<Sale> sales, {int targetDays = 14}) {
+  if (!item.track) return 0;
+  final cutoff = DateTime.now().subtract(const Duration(days: 30)).millisecondsSinceEpoch;
+  var sold = 0.0;
+  for (final sale in sales) {
+    if (sale.t < cutoff) continue;
+    for (final line in sale.lines) {
+      if (line.iid == item.id) sold += line.q;
+    }
+  }
+  final daily = sold / 30.0;
+  final target = daily > 0 ? (daily * targetDays).ceilToDouble() : (item.isLow ? (item.low * 2).ceilToDouble() : item.low);
+  return (target - item.stock).clamp(0.0, double.infinity).toDouble();
 }
 
 class Snap {
@@ -820,6 +854,45 @@ class _SellPageState extends State<SellPage> {
     }
   }
 
+  final stt.SpeechToText speech = stt.SpeechToText();
+
+  Future<void> voiceEntry() async {
+    bool available;
+    try { available = await speech.initialize(); } catch (_) { available = false; }
+    if (!mounted) return;
+    if (!available) { snack(context, 'Voice input is unavailable. Use item search or barcode scan.'); return; }
+    var transcript = '';
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, refreshDialog) {
+          if (!speech.isListening && transcript.isEmpty) {
+            speech.listen(onResult: (result) { transcript = result.recognizedWords; refreshDialog(() {}); });
+          }
+          return AlertDialog(
+            backgroundColor: paper,
+            title: const Text('Voice billing'),
+            content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Text('Say the exact product name and quantity, for example “2 milk”.'),
+              const SizedBox(height: 12),
+              Text(transcript.isEmpty ? 'Listening…' : transcript, style: const TextStyle(fontWeight: FontWeight.w600)),
+            ]),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancel')),
+              FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Add to bill')),
+            ],
+          );
+        },
+      ),
+    );
+    await speech.stop();
+    if (!mounted || transcript.trim().isEmpty) return;
+    final matched = parseVoiceCart(transcript, store.items);
+    if (matched.isEmpty) { snack(context, 'No matching item found. Try the exact product name.'); return; }
+    setState(() { for (final e in matched.entries) { cart[e.key] = r3((cart[e.key] ?? 0) + e.value); } });
+    snack(context, 'Voice items added. Review the bill before checkout.');
+  }
+
   Future<void> checkout() async {
     final t = total;
     final choice = await showModalBottomSheet<String>(
@@ -887,6 +960,13 @@ class _SellPageState extends State<SellPage> {
               child: Row(children: [
                 Expanded(child: TextField(onChanged: (v) => setState(() => query = v), decoration: deco('Search items', prefix: const Icon(Icons.search)))),
                 const SizedBox(width: 8),
+                IconButton.filledTonal(
+                  onPressed: voiceEntry,
+                  tooltip: 'Voice entry',
+                  icon: const Icon(Icons.mic_none),
+                  style: IconButton.styleFrom(minimumSize: const Size(52, 52)),
+                ),
+                const SizedBox(width: 6),
                 IconButton.filledTonal(
                   onPressed: scanBarcode,
                   tooltip: 'Scan barcode',
@@ -1488,6 +1568,47 @@ class _CatalogPageState extends State<CatalogPage> {
   }
 }
 
+class ReorderListPage extends StatefulWidget {
+  const ReorderListPage({super.key});
+  @override
+  State<ReorderListPage> createState() => _ReorderListPageState();
+}
+
+class _ReorderListPageState extends State<ReorderListPage> {
+  final quantities = <String, TextEditingController>{};
+  @override
+  void dispose() { for (final c in quantities.values) { c.dispose(); } super.dispose(); }
+
+  Future<void> copyList(List<Item> items) async {
+    final rows = items.where((i) => (double.tryParse(quantities[i.id]?.text ?? '') ?? 0) > 0).map((i) => '${i.name} — ${quantities[i.id]!.text.trim()}').toList();
+    if (rows.isEmpty) { snack(context, 'No reorder quantities entered.'); return; }
+    await Clipboard.setData(ClipboardData(text: 'Dukan reorder list\n${rows.join('\n')}'));
+    if (mounted) snack(context, 'Reorder list copied.');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final items = store.items.where((i) => i.track).toList()..sort((a, b) => suggestedReorderQty(b, store.sales).compareTo(suggestedReorderQty(a, store.sales)));
+    final needed = items.where((i) => suggestedReorderQty(i, store.sales) > 0).toList();
+    for (final i in needed) { quantities.putIfAbsent(i.id, () => TextEditingController(text: qty(suggestedReorderQty(i, store.sales)))); }
+    return Scaffold(
+      appBar: AppBar(title: const Text('Auto reorder list', style: TextStyle(fontWeight: FontWeight.w700))),
+      body: Column(children: [
+        const Padding(padding: EdgeInsets.fromLTRB(20, 8, 20, 12), child: Text('Suggestions use the last 30 days of recorded sales and current stock. Review quantities before ordering.', style: TextStyle(color: muted))),
+        Expanded(child: needed.isEmpty ? const Empty('No reorder needed', 'Tracked items currently meet their suggested stock level.') : ListView.separated(itemCount: needed.length, separatorBuilder: (_, __) => const Divider(height: 1, color: line), itemBuilder: (c, index) {
+          final item = needed[index];
+          final ctrl = quantities[item.id]!;
+          return Padding(padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10), child: Row(children: [
+            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(item.name, style: const TextStyle(fontWeight: FontWeight.w600)), Text('${qty(item.stock)} in stock · suggested ${qty(suggestedReorderQty(item, store.sales))}', style: const TextStyle(color: muted, fontSize: 12))])),
+            SizedBox(width: 92, child: TextField(controller: ctrl, keyboardType: const TextInputType.numberWithOptions(decimal: true), textAlign: TextAlign.end, decoration: deco('Order qty'))),
+          ]));
+        })),
+        SafeArea(top: false, child: Padding(padding: const EdgeInsets.all(20), child: FilledButton(style: bigBtn, onPressed: () => copyList(needed), child: const Text('Copy reorder list')))),
+      ]),
+    );
+  }
+}
+
 class ReportPage extends StatelessWidget {
   const ReportPage({super.key});
 
@@ -1621,6 +1742,10 @@ class ReportPage extends StatelessWidget {
                   Text(i.stock <= 0 ? 'Out of stock' : '${qty(i.stock)} left', style: const TextStyle(color: warn, fontWeight: FontWeight.w700)),
                 ]),
               ),
+            title('Auto reorder'),
+            const Text('Build a suggested restock list from recent sales and current stock.', style: TextStyle(color: muted)),
+            const SizedBox(height: 10),
+            OutlinedButton.icon(style: bigOutline, onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ReorderListPage())), icon: const Icon(Icons.shopping_cart_outlined), label: const Text('Open reorder list')),
             title('Backup'),
             Text(
               store.lastBackup == 0 ? 'Not backed up yet.' : 'Last backup: ${dateText(store.lastBackup)}, ${timeText(store.lastBackup)}',

@@ -30,6 +30,13 @@ jobs:
           rm -rf app/test
           if [ -d app_src/test ]; then cp -r app_src/test app/test; fi
           sed -i 's/android:label="[^"]*"/android:label="Dukan"/' app/android/app/src/main/AndroidManifest.xml
+          python3 - <<'PY'
+          p = 'app/android/app/src/main/AndroidManifest.xml'
+          s = open(p).read()
+          s = s.replace('>', '>\n    <uses-permission android:name="android.permission.RECORD_AUDIO" />', 1)
+          s = s.replace('<application', '<queries><intent><action android:name="android.speech.RecognitionService" /></intent></queries>\n    <application', 1)
+          open(p, 'w').write(s)
+          PY
       - name: Build APK
         working-directory: app
         run: |
@@ -53,3 +60,11 @@ jobs:
           tag_name: build-${{ github.run_number }}
           name: Dukan APK build ${{ github.run_number }}
           files: app-release.apk
+
+      - name: Upload signed APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: dukan-phase2-apk-${{ github.run_number }}
+          path: app-release.apk
+          if-no-files-found: error
+          retention-days: 14
