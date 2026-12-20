@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import '../main.dart';
+import 'package:dukan/main.dart';
 
 void main() {
   group('Phase 2 voice entry', () {
