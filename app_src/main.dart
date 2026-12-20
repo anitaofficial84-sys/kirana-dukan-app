@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:mobile_scanner/mobile_scanner.dart';
 import 'catalog.dart';
 import 'emoji.dart';
 
@@ -69,12 +71,12 @@ int _idn = 0;
 String newId() => '${DateTime.now().microsecondsSinceEpoch}${_idn++}';
 
 class Item {
-  String id, name;
+  String id, name, barcode;
   double price, cost, stock, low;
   bool track;
-  Item(this.id, this.name, this.price, this.cost, this.stock, {this.track = true, this.low = 3});
+  Item(this.id, this.name, this.price, this.cost, this.stock, {this.track = true, this.low = 3, this.barcode = ''});
   Map<String, dynamic> toJson() =>
-      {'id': id, 'name': name, 'price': price, 'cost': cost, 'stock': stock, 'track': track, 'low': low};
+      {'id': id, 'name': name, 'price': price, 'cost': cost, 'stock': stock, 'track': track, 'low': low, 'barcode': barcode};
   factory Item.fromJson(Map<String, dynamic> j) {
     final stock = ((j['stock'] as num?) ?? 0).toDouble();
     return Item(
@@ -85,6 +87,7 @@ class Item {
       stock,
       track: (j['track'] as bool?) ?? stock > 0,
       low: ((j['low'] as num?) ?? 3).toDouble(),
+      barcode: (j['barcode'] as String?) ?? '',
     );
   }
   bool get isLow => track && stock <= low;
@@ -265,6 +268,15 @@ class Store extends ChangeNotifier {
   Item? itemById(String id) {
     for (final i in items) {
       if (i.id == id) return i;
+    }
+    return null;
+  }
+
+  Item? itemByBarcode(String code) {
+    final value = code.trim();
+    if (value.isEmpty) return null;
+    for (final i in items) {
+      if (i.barcode.trim() == value) return i;
     }
     return null;
   }
@@ -524,6 +536,108 @@ class _HomeState extends State<Home> {
   }
 }
 
+class BarcodeScannerPage extends StatefulWidget {
+  const BarcodeScannerPage({super.key});
+
+  @override
+  State<BarcodeScannerPage> createState() => _BarcodeScannerPageState();
+}
+
+class _BarcodeScannerPageState extends State<BarcodeScannerPage> {
+  late final MobileScannerController controller;
+  bool handled = false;
+
+  @override
+  void initState() {
+    super.initState();
+    controller = MobileScannerController(
+      detectionSpeed: DetectionSpeed.noDuplicates,
+      formats: const [
+        BarcodeFormat.ean13,
+        BarcodeFormat.ean8,
+        BarcodeFormat.upcA,
+        BarcodeFormat.upcE,
+        BarcodeFormat.code128,
+        BarcodeFormat.code39,
+        BarcodeFormat.itf,
+        BarcodeFormat.codabar,
+      ],
+    );
+  }
+
+  void onDetect(BarcodeCapture capture) {
+    if (handled || !mounted) return;
+    for (final barcode in capture.barcodes) {
+      final value = barcode.rawValue?.trim() ?? '';
+      if (value.isEmpty) continue;
+      handled = true;
+      Navigator.of(context).pop(value);
+      return;
+    }
+  }
+
+  @override
+  void dispose() {
+    unawaited(controller.dispose());
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Scan barcode', style: TextStyle(fontWeight: FontWeight.w700))),
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          MobileScanner(
+            controller: controller,
+            onDetect: onDetect,
+            errorBuilder: (context, error, child) {
+              final message = error.errorCode == MobileScannerErrorCode.permissionDenied
+                  ? 'Camera permission is off. Go back and use manual search, or enable Camera permission in Android settings.'
+                  : 'Camera is unavailable. Go back and use manual search.';
+              return Container(
+                color: ink,
+                alignment: Alignment.center,
+                padding: const EdgeInsets.all(24),
+                child: Text(message, textAlign: TextAlign.center, style: const TextStyle(color: paper, fontSize: 16)),
+              );
+            },
+          ),
+          IgnorePointer(
+            child: Center(
+              child: Container(
+                width: 290,
+                height: 150,
+                decoration: BoxDecoration(
+                  border: Border.all(color: Colors.white, width: 2),
+                  borderRadius: BorderRadius.circular(16),
+                ),
+              ),
+            ),
+          ),
+          Positioned(
+            left: 20,
+            right: 20,
+            bottom: 24,
+            child: SafeArea(
+              child: Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(color: ink.withValues(alpha: 0.82), borderRadius: BorderRadius.circular(14)),
+                child: const Text(
+                  'Place the product barcode inside the frame. If camera access is unavailable, go back and use item search.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: paper, fontWeight: FontWeight.w500),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class SellPage extends StatefulWidget {
   const SellPage({super.key});
   @override
@@ -584,6 +698,126 @@ class _SellPageState extends State<SellPage> {
         icon: const Icon(Icons.add),
       ),
     ]);
+  }
+
+  void addScannedItem(Item item) {
+    setState(() => cart[item.id] = r3((cart[item.id] ?? 0) + 1));
+  }
+
+  Future<Item?> pickItemToLink() async {
+    final items = [...store.items]..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+    return showDialog<Item>(
+      context: context,
+      builder: (c) => AlertDialog(
+        backgroundColor: paper,
+        title: const Text('Choose the product'),
+        content: SizedBox(
+          width: double.maxFinite,
+          height: 320,
+          child: items.isEmpty
+              ? const Center(child: Text('Add a product from the Items tab first.'))
+              : ListView.separated(
+                  itemCount: items.length,
+                  separatorBuilder: (_, __) => const Divider(height: 1, color: line),
+                  itemBuilder: (_, index) {
+                    final item = items[index];
+                    return ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(item.name),
+                      subtitle: Text(money(item.price)),
+                      onTap: () => Navigator.pop(c, item),
+                    );
+                  },
+                ),
+        ),
+        actions: [TextButton(onPressed: () => Navigator.pop(c), child: const Text('Cancel'))],
+      ),
+    );
+  }
+
+  Future<void> createItemForBarcode(String code) async {
+    final r = await form(
+      context,
+      'New item',
+      ['Name', 'Selling price', 'Cost price (optional)', 'Stock (leave empty to not track)', 'Low stock alert at', 'Barcode'],
+      ['', '', '', '', '3', code],
+      nums: {1, 2, 3, 4},
+    );
+    if (r == null || !mounted || r[0].trim().isEmpty) return;
+    double parseN(String value) => double.tryParse(value.replaceAll(',', '.')) ?? 0;
+    final price = parseN(r[1]);
+    if (price <= 0) {
+      snack(context, 'Enter a selling price.');
+      return;
+    }
+    final barcode = r[5].trim().isEmpty ? code : r[5].trim();
+    if (store.itemByBarcode(barcode) != null) {
+      snack(context, 'This barcode is already linked to another product.');
+      return;
+    }
+    final tracked = r[3].trim().isNotEmpty;
+    final item = Item(
+      newId(),
+      r[0].trim(),
+      price,
+      parseN(r[2]),
+      tracked ? parseN(r[3]) : 0,
+      track: tracked,
+      low: r[4].trim().isEmpty ? 3 : parseN(r[4]),
+      barcode: barcode,
+    );
+    store.items.add(item);
+    store.save();
+    addScannedItem(item);
+    snack(context, '${item.name} added to the bill.');
+  }
+
+  Future<void> scanBarcode() async {
+    final code = await Navigator.of(context).push<String>(
+      MaterialPageRoute(builder: (_) => const BarcodeScannerPage()),
+    );
+    if (code == null || !mounted) return;
+    final match = store.itemByBarcode(code);
+    if (match != null) {
+      addScannedItem(match);
+      snack(context, '${match.name} added to the bill.');
+      return;
+    }
+    final choice = await showDialog<String>(
+      context: context,
+      builder: (c) => AlertDialog(
+        backgroundColor: paper,
+        title: const Text('Barcode not linked'),
+        content: Text('No product is linked to $code. Link it to an existing product or create a new one.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c), child: const Text('Cancel')),
+          TextButton(onPressed: () => Navigator.pop(c, 'link'), child: const Text('Link existing')),
+          FilledButton(onPressed: () => Navigator.pop(c, 'create'), child: const Text('Create item')),
+        ],
+      ),
+    );
+    if (!mounted || choice == null) return;
+    if (choice == 'create') {
+      await createItemForBarcode(code);
+      return;
+    }
+    if (choice == 'link') {
+      final item = await pickItemToLink();
+      if (item == null || !mounted) return;
+      if (item.barcode.trim().isNotEmpty) {
+        final replace = await confirm(
+          context,
+          'Replace existing barcode?',
+          '${item.name} already has a barcode. Replace it with the scanned code?',
+          ok: 'Replace',
+        );
+        if (!replace || !mounted) return;
+      }
+      item.barcode = code;
+      store.save();
+      addScannedItem(item);
+      snack(context, 'Barcode linked. ${item.name} added to the bill.');
+    }
   }
 
   Future<void> checkout() async {
@@ -650,7 +884,16 @@ class _SellPageState extends State<SellPage> {
             ),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 20),
-              child: TextField(onChanged: (v) => setState(() => query = v), decoration: deco('Search items', prefix: const Icon(Icons.search))),
+              child: Row(children: [
+                Expanded(child: TextField(onChanged: (v) => setState(() => query = v), decoration: deco('Search items', prefix: const Icon(Icons.search)))),
+                const SizedBox(width: 8),
+                IconButton.filledTonal(
+                  onPressed: scanBarcode,
+                  tooltip: 'Scan barcode',
+                  icon: const Icon(Icons.qr_code_scanner),
+                  style: IconButton.styleFrom(minimumSize: const Size(52, 52)),
+                ),
+              ]),
             ),
             const SizedBox(height: 8),
             Expanded(
@@ -1010,17 +1253,18 @@ class _ItemsPageState extends State<ItemsPage> {
     final r = await form(
       context,
       it == null ? 'New item' : 'Edit item',
-      ['Name', 'Selling price', 'Cost price (optional)', 'Stock (leave empty to not track)', 'Low stock alert at'],
+      ['Name', 'Selling price', 'Cost price (optional)', 'Stock (leave empty to not track)', 'Low stock alert at', 'Barcode (optional)'],
       [
         it?.name ?? '',
         it == null ? '' : qty(it.price),
         (it == null || it.cost <= 0) ? '' : qty(it.cost),
         (it == null || !it.track) ? '' : qty(it.stock),
         it == null ? '3' : qty(it.low),
+        it?.barcode ?? '',
       ],
       nums: {1, 2, 3, 4},
     );
-    if (r == null || r[0].isEmpty) return;
+    if (r == null || r[0].trim().isEmpty) return;
     double parseN(String s) => double.tryParse(s.replaceAll(',', '.')) ?? 0;
     final price = parseN(r[1]);
     if (price <= 0) {
@@ -1031,10 +1275,17 @@ class _ItemsPageState extends State<ItemsPage> {
     final tracked = r[3].isNotEmpty;
     final stock = tracked ? parseN(r[3]) : 0.0;
     final low = r[4].isEmpty ? 3.0 : parseN(r[4]);
+    final barcode = r[5].trim();
+    final duplicate = store.itemByBarcode(barcode);
+    if (duplicate != null && duplicate.id != it?.id) {
+      if (mounted) snack(context, 'This barcode is already linked to ${duplicate.name}.');
+      return;
+    }
     if (it == null) {
-      store.items.add(Item(newId(), r[0], price, cost, stock, track: tracked, low: low));
+      store.items.add(Item(newId(), r[0].trim(), price, cost, stock, track: tracked, low: low, barcode: barcode));
     } else {
-      it.name = r[0];
+      it.name = r[0].trim();
+      it.barcode = barcode;
       it.price = price;
       it.cost = cost;
       it.track = tracked;

@@ -4,12 +4,17 @@ publish_to: 'none'
 version: 2.0.0+1
 
 environment:
-  sdk: ^3.3.0
+  sdk: ^3.7.0
 
 dependencies:
   flutter:
     sdk: flutter
   shared_preferences: ^2.2.0
+  mobile_scanner: ^7.5.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
 
 flutter:
   uses-material-design: true

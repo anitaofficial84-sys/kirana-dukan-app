@@ -28,11 +28,13 @@ jobs:
           cp app_src/*.dart app/lib/
           cp app_src/pubspec.yaml app/pubspec.yaml
           rm -rf app/test
+          if [ -d app_src/test ]; then cp -r app_src/test app/test; fi
           sed -i 's/android:label="[^"]*"/android:label="Dukan"/' app/android/app/src/main/AndroidManifest.xml
       - name: Build APK
         working-directory: app
         run: |
           flutter pub get
+          flutter test
           flutter build apk --release --build-number=${{ github.run_number }}
       - name: Sign APK with the permanent Dukan key
         env:
