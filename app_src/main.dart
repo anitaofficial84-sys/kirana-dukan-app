@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'phase2.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'catalog.dart';
@@ -72,9 +73,10 @@ class Item {
   String id, name;
   double price, cost, stock, low;
   bool track;
-  Item(this.id, this.name, this.price, this.cost, this.stock, {this.track = true, this.low = 3});
+  String code;
+  Item(this.id, this.name, this.price, this.cost, this.stock, {this.track = true, this.low = 3, this.code = ''});
   Map<String, dynamic> toJson() =>
-      {'id': id, 'name': name, 'price': price, 'cost': cost, 'stock': stock, 'track': track, 'low': low};
+      {'id': id, 'name': name, 'price': price, 'cost': cost, 'stock': stock, 'track': track, 'low': low, 'code': code};
   factory Item.fromJson(Map<String, dynamic> j) {
     final stock = ((j['stock'] as num?) ?? 0).toDouble();
     return Item(
@@ -85,6 +87,7 @@ class Item {
       stock,
       track: (j['track'] as bool?) ?? stock > 0,
       low: ((j['low'] as num?) ?? 3).toDouble(),
+      code: (j['code'] as String?) ?? '',
     );
   }
   bool get isLow => track && stock <= low;
@@ -616,6 +619,39 @@ class _SellPageState extends State<SellPage> {
     snack(context, 'Sale saved  ${money(t)}${warns.isEmpty ? '' : '. Stock was low for ${warns.join(', ')}. Please update stock.'}');
   }
 
+  Future<void> scanSell() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => ScanPage(
+          title: 'Scan items to sell',
+          onCode: (code) {
+            final it = store.itemByCode(code);
+            if (it == null) return ScanResult('Unknown barcode $code. Attach it from Items, menu, Scan barcode.', false);
+            setState(() => cart[it.id] = r3((cart[it.id] ?? 0) + 1));
+            return ScanResult('${it.name} added (${qty(cart[it.id]!)}).  Total ${money(total)}', true);
+          },
+        ),
+      ),
+    );
+  }
+
+  Future<void> voiceSell() async {
+    final r = await showModalBottomSheet<VoiceOrder>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: paper,
+      builder: (_) => const VoiceSheet(),
+    );
+    if (r == null || !mounted) return;
+    if (!r.saved) {
+      setState(() {
+        r.lines.forEach((id, q) => cart[id] = r3((cart[id] ?? 0) + q));
+      });
+    }
+    snack(context, r.msg);
+  }
+
   @override
   Widget build(BuildContext context) {
     return SafeArea(
@@ -648,9 +684,26 @@ class _SellPageState extends State<SellPage> {
                 ]),
               ),
             ),
+            const LowBanner(),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 20),
-              child: TextField(onChanged: (v) => setState(() => query = v), decoration: deco('Search items', prefix: const Icon(Icons.search))),
+              child: Row(children: [
+                Expanded(child: TextField(onChanged: (v) => setState(() => query = v), decoration: deco('Search items', prefix: const Icon(Icons.search)))),
+                const SizedBox(width: 8),
+                IconButton.outlined(
+                  onPressed: scanSell,
+                  tooltip: 'Scan barcode',
+                  style: IconButton.styleFrom(minimumSize: const Size(52, 52), side: const BorderSide(color: line)),
+                  icon: const Icon(Icons.qr_code_scanner),
+                ),
+                const SizedBox(width: 4),
+                IconButton.outlined(
+                  onPressed: voiceSell,
+                  tooltip: 'Voice entry',
+                  style: IconButton.styleFrom(minimumSize: const Size(52, 52), side: const BorderSide(color: line)),
+                  icon: const Icon(Icons.mic_none),
+                ),
+              ]),
             ),
             const SizedBox(height: 8),
             Expanded(
@@ -1044,6 +1097,25 @@ class _ItemsPageState extends State<ItemsPage> {
     store.save();
   }
 
+  Future<void> attachCode(Item it) async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => ScanPage(
+          title: 'Scan barcode for ${it.name}',
+          onCode: (code) {
+            final other = store.itemByCode(code);
+            if (other != null && other.id != it.id) return ScanResult('Already used by ${other.name}', false);
+            it.code = code;
+            store.save();
+            return const ScanResult('Saved', true, close: true);
+          },
+        ),
+      ),
+    );
+    if (mounted && it.code.isNotEmpty) snack(context, 'Barcode saved for ${it.name}');
+  }
+
   Future<void> restock(Item it) async {
     final r = await form(context, 'Add stock  ${it.name}', ['Quantity to add'], [''], nums: {0});
     if (r == null) return;
@@ -1111,6 +1183,7 @@ class _ItemsPageState extends State<ItemsPage> {
                               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                                 Text(it.name, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
                                 Text('${money(it.price)}  ${it.stockText}', style: TextStyle(color: it.isLow ? warn : muted)),
+                                if (it.code.isNotEmpty) Text('Barcode ${it.code}', style: const TextStyle(color: muted, fontSize: 12)),
                               ]),
                             ),
                             PopupMenuButton<String>(
@@ -1118,11 +1191,13 @@ class _ItemsPageState extends State<ItemsPage> {
                                 if (v == 'edit') edit(it);
                                 if (v == 'stock') restock(it);
                                 if (v == 'del') remove(it);
+                                if (v == 'scan') attachCode(it);
                               },
-                              itemBuilder: (_) => const [
-                                PopupMenuItem(value: 'stock', child: Text('Add stock')),
-                                PopupMenuItem(value: 'edit', child: Text('Edit')),
-                                PopupMenuItem(value: 'del', child: Text('Delete')),
+                              itemBuilder: (_) => [
+                                const PopupMenuItem(value: 'stock', child: Text('Add stock')),
+                                PopupMenuItem(value: 'scan', child: Text(it.code.isEmpty ? 'Scan barcode' : 'Change barcode')),
+                                const PopupMenuItem(value: 'edit', child: Text('Edit')),
+                                const PopupMenuItem(value: 'del', child: Text('Delete')),
                               ],
                             ),
                           ]),
@@ -1369,6 +1444,15 @@ class ReportPage extends StatelessWidget {
                   Expanded(child: Text(i.name)),
                   Text(i.stock <= 0 ? 'Out of stock' : '${qty(i.stock)} left', style: const TextStyle(color: warn, fontWeight: FontWeight.w700)),
                 ]),
+              ),
+            if (low.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: OutlinedButton(
+                  style: bigOutline,
+                  onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ReorderPage())),
+                  child: const Text('Make reorder list'),
+                ),
               ),
             title('Backup'),
             Text(
