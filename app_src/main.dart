@@ -82,7 +82,7 @@ class Item {
   List<Map<String, dynamic>> priceHistory;
   List<Map<String, dynamic>> batches;
   Item(this.id, this.name, this.price, this.cost, this.stock,
-      {this.track = true, this.low = 3, this.code = '', List<Map<String, dynamic>>? priceHistory, List<Map<String, dynamic>>? batches})
+      {this.track = true, this.low = 3, this.code = '', this.taxRate = 0, List<Map<String, dynamic>>? priceHistory, List<Map<String, dynamic>>? batches})
       : priceHistory = priceHistory ?? [], batches = batches ?? [];
   Map<String, dynamic> toJson() =>
       {'id': id, 'name': name, 'price': price, 'cost': cost, 'stock': stock, 'track': track, 'low': low, 'code': code, 'taxRate': taxRate, 'priceHistory': priceHistory, 'batches': batches};
@@ -391,7 +391,7 @@ class Store extends ChangeNotifier {
       final e = previewEntries[index];
       final it = itemById(e.key)!;
       final gross = r2(it.price * e.value);
-      final part = index == previewEntries.length - 1 ? r2(discount - projectedDiscount) : (subtotal <= 0 ? 0 : r2(discount * gross / subtotal));
+      final part = index == previewEntries.length - 1 ? r2(discount - projectedDiscount) : (subtotal <= 0 ? 0.0 : r2(discount * gross / subtotal));
       projectedDiscount = r2(projectedDiscount + part);
       projectedTax = r2(projectedTax + r2((gross - part) * it.taxRate / 100));
     }
@@ -409,7 +409,7 @@ class Store extends ChangeNotifier {
       final gross = r2(it.price * q);
       final lineDiscount = index == entries.length - 1
           ? r2(discount - allocatedDiscount)
-          : (subtotal <= 0 ? 0 : r2(discount * gross / subtotal));
+          : (subtotal <= 0 ? 0.0 : r2(discount * gross / subtotal));
       allocatedDiscount = r2(allocatedDiscount + lineDiscount);
       final taxable = (gross - lineDiscount).clamp(0, gross).toDouble();
       final lineTax = r2(taxable * it.taxRate / 100);
