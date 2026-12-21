@@ -21,7 +21,7 @@ jobs:
           java-version: '17'
       - uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.50.3'
+          flutter-version-file: .flutter-version
           channel: stable
           cache: true
       - name: Create Android project
@@ -31,6 +31,7 @@ jobs:
           cp app_src/*.dart app/lib/
           cp app_src/pubspec.yaml app/pubspec.yaml
           mkdir -p app/test
+          # TEMPORARY: flutter create generates a template widget_test.dart. Remove only that generated sample until P3-2 Option C replaces flutter create with the committed Android scaffold.
           rm -f app/test/widget_test.dart
           cp -R app_src/test/. app/test/
           sed -i 's/android:label="[^"]*"/android:label="Dukan"/' app/android/app/src/main/AndroidManifest.xml
@@ -59,7 +60,7 @@ jobs:
             deleted="$(git diff --name-status origin/main...HEAD -- 'app_src/test/*_test.dart' | awk '$1 == "D" {print $2}')"
           fi
           if [ -n "$deleted" ]; then
-            echo "::error::Removing committed test files requires explicit review; deleted:"
+            echo "::error::Removing committed test files requires explicit review:"
             echo "$deleted"
             exit 1
           fi
@@ -71,6 +72,7 @@ jobs:
       - name: Build APK
         working-directory: app
         run: |
+          flutter pub get
           flutter build apk --release --build-number=${{ github.run_number }}
       - name: Sign APK with the permanent Dukan key
         env:
