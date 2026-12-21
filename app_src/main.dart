@@ -1244,92 +1244,135 @@ class CatalogPage extends StatefulWidget {
 }
 
 class _CatalogPageState extends State<CatalogPage> {
-  final ctrls = <String, TextEditingController>{};
+  final priceCtrls = <String, TextEditingController>{};
+  final costCtrls = <String, TextEditingController>{};
+  final stockCtrls = <String, TextEditingController>{};
   String query = '';
 
   @override
   void dispose() {
-    for (final c in ctrls.values) {
+    for (final c in [...priceCtrls.values, ...costCtrls.values, ...stockCtrls.values]) {
       c.dispose();
     }
     super.dispose();
   }
 
-  TextEditingController ctrl(String n) => ctrls.putIfAbsent(n, () => TextEditingController());
+  TextEditingController _ctrl(Map<String, TextEditingController> map, String name) =>
+      map.putIfAbsent(name, () => TextEditingController());
+
+  double _number(String value) => double.tryParse(value.trim().replaceAll(',', '.')) ?? 0;
 
   void done() {
-    final have = <String>{for (final i in store.items) i.name.toLowerCase()};
-    var n = 0;
-    ctrls.forEach((name, c) {
-      final r = double.tryParse(c.text.trim().replaceAll(',', '.')) ?? 0;
-      if (r <= 0 || have.contains(name.toLowerCase())) return;
-      store.items.add(Item(newId(), name, r, 0, 0, track: false));
-      have.add(name.toLowerCase());
-      n++;
-    });
-    if (n == 0) {
-      snack(context, 'Type a price next to the items you sell.');
+    final have = <String>{for (final i in store.items) i.name.trim().toLowerCase()};
+    var added = 0;
+    for (final group in catalog) {
+      for (final name in group.items) {
+        final key = name.trim().toLowerCase();
+        if (have.contains(key)) continue;
+        final price = _number(priceCtrls[name]?.text ?? '');
+        if (price <= 0) continue;
+        final cost = _number(costCtrls[name]?.text ?? '');
+        final stockText = stockCtrls[name]?.text.trim() ?? '';
+        final stock = _number(stockText);
+        if (cost < 0 || stock < 0) {
+          snack(context, 'Cost and stock cannot be negative.');
+          return;
+        }
+        store.items.add(Item(newId(), name, price, cost, stock, track: stockText.isNotEmpty));
+        have.add(key);
+        added++;
+      }
+    }
+    if (added == 0) {
+      snack(context, 'Enter a selling price for at least one new product.');
       return;
     }
     store.save();
-    Navigator.pop(context, n);
+    Navigator.pop(context, added);
   }
+
+  Widget _field(TextEditingController controller, String label) => Expanded(
+        child: TextField(
+          controller: controller,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          textAlign: TextAlign.center,
+          decoration: deco(label).copyWith(
+            isDense: true,
+            contentPadding: const EdgeInsets.symmetric(horizontal: 6, vertical: 11),
+          ),
+        ),
+      );
 
   @override
   Widget build(BuildContext context) {
-    final have = <String>{for (final i in store.items) i.name.toLowerCase()};
+    final have = <String>{for (final i in store.items) i.name.trim().toLowerCase()};
     final q = query.trim().toLowerCase();
     final rows = <Widget>[];
-    for (final g in catalog) {
-      final names = g.items.where((n) => !have.contains(n.toLowerCase()) && (q.isEmpty || n.toLowerCase().contains(q))).toList();
+    for (final group in catalog) {
+      final names = group.items.where((name) =>
+          !have.contains(name.trim().toLowerCase()) &&
+          (q.isEmpty || name.toLowerCase().contains(q))).toList();
       if (names.isEmpty) continue;
       rows.add(Padding(
-        padding: const EdgeInsets.fromLTRB(20, 18, 20, 6),
-        child: Text(g.title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 6),
+        child: Text(group.title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
       ));
-      for (final n in names) {
-        rows.add(Padding(
-          key: ValueKey(n),
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
-          child: Row(children: [
-            AnimEmoji(n, size: 24),
-            const SizedBox(width: 8),
-            Expanded(child: Text(n, style: const TextStyle(fontSize: 15))),
-            SizedBox(
-              width: 100,
-              child: TextField(
-                controller: ctrl(n),
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                textAlign: TextAlign.right,
-                decoration: deco('Price'),
-              ),
-            ),
+      for (final name in names) {
+        rows.add(Container(
+          key: ValueKey(name),
+          margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 5),
+          padding: const EdgeInsets.all(10),
+          decoration: BoxDecoration(
+            border: Border.all(color: line),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              AnimEmoji(name, size: 22),
+              const SizedBox(width: 8),
+              Expanded(child: Text(name, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600))),
+            ]),
+            const SizedBox(height: 9),
+            Row(children: [
+              _field(_ctrl(priceCtrls, name), 'Sell ₹'),
+              const SizedBox(width: 7),
+              _field(_ctrl(costCtrls, name), 'Cost ₹'),
+              const SizedBox(width: 7),
+              _field(_ctrl(stockCtrls, name), 'Stock'),
+            ]),
           ]),
         ));
       }
     }
+
     return Scaffold(
-      appBar: AppBar(title: const Text('Ready list', style: TextStyle(fontWeight: FontWeight.w700))),
+      appBar: AppBar(title: const Text('Bulk product entry', style: TextStyle(fontWeight: FontWeight.w700))),
       body: Column(children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 4, 20, 4),
-          child: Text('Type the selling price next to every item you sell. Leave the rest empty.', style: const TextStyle(color: muted)),
+          child: Text(
+            'Selling price is required. Cost and opening stock are optional. Leave products you do not sell empty.',
+            style: const TextStyle(color: muted),
+          ),
         ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(20, 4, 20, 4),
-          child: TextField(onChanged: (v) => setState(() => query = v), decoration: deco('Search', prefix: const Icon(Icons.search))),
+          padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
+          child: TextField(
+            onChanged: (value) => setState(() => query = value),
+            decoration: deco('Search products', prefix: const Icon(Icons.search)),
+          ),
         ),
         Expanded(
           child: rows.isEmpty
-              ? const Empty('Nothing to show', 'All matching items are already added.')
-              : ListView.builder(itemCount: rows.length, itemBuilder: (_, k) => rows[k]),
+              ? const Empty('Nothing to show', 'All matching products are already added.')
+              : ListView.builder(itemCount: rows.length, itemBuilder: (_, index) => rows[index]),
         ),
         SafeArea(
           top: false,
           child: Container(
             padding: const EdgeInsets.fromLTRB(20, 10, 20, 10),
             decoration: const BoxDecoration(border: Border(top: BorderSide(color: line))),
-            child: FilledButton(style: bigBtn, onPressed: done, child: const Text('Add items with a price')),
+            child: FilledButton(style: bigBtn, onPressed: done, child: const Text('Add products')),
           ),
         ),
       ]),
