@@ -133,9 +133,10 @@ class Entry {
   double amt;
   int t;
   String? sid;
-  Entry(this.id, this.cid, this.credit, this.amt, this.t, this.note, {this.sid});
+  String paymentMethod;
+  Entry(this.id, this.cid, this.credit, this.amt, this.t, this.note, {this.sid, this.paymentMethod = ''});
   Map<String, dynamic> toJson() =>
-      {'id': id, 'cid': cid, 'credit': credit, 'amt': amt, 't': t, 'note': note, 'sid': sid};
+      {'id': id, 'cid': cid, 'credit': credit, 'amt': amt, 't': t, 'note': note, 'sid': sid, 'paymentMethod': paymentMethod};
   factory Entry.fromJson(Map<String, dynamic> j) => Entry(
         j['id'] as String,
         j['cid'] as String,
@@ -144,6 +145,7 @@ class Entry {
         (j['t'] as num).toInt(),
         (j['note'] as String?) ?? '',
         sid: j['sid'] as String?,
+        paymentMethod: (j['paymentMethod'] as String?) ?? '',
       );
 }
 
@@ -179,11 +181,16 @@ class Sale {
   double amt, profit, subtotal, discount, tax, paidAmount, changeAmount;
   List<Line> lines;
   String? cid, eid;
+  String status, cancelReason;
+  int reversedAt;
+  double refundAmount;
+  Map<String,double> refundBreakdown;
   Sale(this.id, this.t, this.amt, this.profit, this.summary,
       {this.lines = const [], this.cid, this.eid, this.subtotal = 0, this.discount = 0,
        this.tax = 0, this.paymentMethod = 'cash', this.paidAmount = 0,
-       this.changeAmount = 0, this.billNo = '', this.note = ''});
-  bool get canUndo => lines.isNotEmpty;
+       this.changeAmount = 0, this.billNo = '', this.note = '', this.status = 'completed',
+       this.cancelReason = '', this.reversedAt = 0, this.refundAmount = 0, Map<String,double>? refundBreakdown}) : refundBreakdown = refundBreakdown ?? {};
+  bool get canUndo => lines.isNotEmpty && status == 'completed';
   double get dueAmount => (amt - paidAmount).clamp(0, amt).toDouble();
   Map<String, dynamic> toJson() => {
         'id': id, 't': t, 'amt': amt, 'profit': profit, 'summary': summary,
@@ -191,6 +198,7 @@ class Sale {
         'subtotal': subtotal, 'discount': discount, 'tax': tax,
         'paymentMethod': paymentMethod, 'paidAmount': paidAmount,
         'changeAmount': changeAmount, 'billNo': billNo, 'note': note,
+        'status': status, 'cancelReason': cancelReason, 'reversedAt': reversedAt, 'refundAmount': refundAmount, 'refundBreakdown': refundBreakdown,
       };
   factory Sale.fromJson(Map<String, dynamic> j) {
     final amount = (j['amt'] as num).toDouble();
@@ -212,8 +220,45 @@ class Sale {
       changeAmount: ((j['changeAmount'] as num?) ?? 0).toDouble(),
       billNo: (j['billNo'] as String?) ?? '',
       note: (j['note'] as String?) ?? '',
+      status: (j['status'] as String?) ?? 'completed',
+      cancelReason: (j['cancelReason'] as String?) ?? '',
+      reversedAt: ((j['reversedAt'] as num?) ?? 0).toInt(),
+      refundAmount: ((j['refundAmount'] as num?) ?? 0).toDouble(),
+      refundBreakdown: (j['refundBreakdown'] as Map?)?.map((k,v)=>MapEntry(k.toString(),(v as num).toDouble())) ?? {},
     );
   }
+}
+
+class Supplier {
+  String id, name, phone, address, note;
+  Supplier(this.id, this.name, this.phone, this.address, this.note);
+  Map<String, dynamic> toJson() => {'id':id,'name':name,'phone':phone,'address':address,'note':note};
+  factory Supplier.fromJson(Map<String,dynamic> j) => Supplier(j['id'] as String,j['name'] as String,(j['phone'] as String?) ?? '',(j['address'] as String?) ?? '',(j['note'] as String?) ?? '');
+}
+class SupplierEntry {
+  String id, supplierId, note, paymentMethod; String? purchaseId; bool payable; double amount; int t;
+  SupplierEntry(this.id,this.supplierId,this.payable,this.amount,this.t,this.note,{this.purchaseId,this.paymentMethod='' });
+  Map<String,dynamic> toJson()=>{'id':id,'supplierId':supplierId,'payable':payable,'amount':amount,'t':t,'note':note,'purchaseId':purchaseId,'paymentMethod':paymentMethod};
+  factory SupplierEntry.fromJson(Map<String,dynamic> j)=>SupplierEntry(j['id'] as String,j['supplierId'] as String,(j['payable'] as bool?) ?? true,((j['amount'] as num?) ?? 0).toDouble(),((j['t'] as num?) ?? 0).toInt(),(j['note'] as String?) ?? '',purchaseId:j['purchaseId'] as String?,paymentMethod:(j['paymentMethod'] as String?) ?? '');
+}
+class PurchaseLine {
+  String itemId,itemName,batchNumber,expiry; double quantity,unitCost,total;
+  PurchaseLine(this.itemId,this.itemName,this.quantity,this.unitCost,this.total,{this.batchNumber='',this.expiry=''});
+  Map<String,dynamic> toJson()=>{'itemId':itemId,'itemName':itemName,'quantity':quantity,'unitCost':unitCost,'total':total,'batchNumber':batchNumber,'expiry':expiry};
+  factory PurchaseLine.fromJson(Map<String,dynamic> j)=>PurchaseLine(j['itemId'] as String,j['itemName'] as String,((j['quantity'] as num?) ?? 0).toDouble(),((j['unitCost'] as num?) ?? 0).toDouble(),((j['total'] as num?) ?? 0).toDouble(),batchNumber:(j['batchNumber'] as String?) ?? '',expiry:(j['expiry'] as String?) ?? '');
+}
+class Purchase {
+  String id,supplierId,billNo,note; int t; double total,paidAmount; List<PurchaseLine> lines;
+  Purchase(this.id,this.supplierId,this.t,this.total,this.paidAmount,this.billNo,this.note,this.lines);
+  double get dueAmount=>(total-paidAmount).clamp(0,total).toDouble();
+  Map<String,dynamic> toJson()=>{'id':id,'supplierId':supplierId,'t':t,'total':total,'paidAmount':paidAmount,'billNo':billNo,'note':note,'lines':lines.map((e)=>e.toJson()).toList()};
+  factory Purchase.fromJson(Map<String,dynamic> j)=>Purchase(j['id'] as String,j['supplierId'] as String,((j['t'] as num?) ?? 0).toInt(),((j['total'] as num?) ?? 0).toDouble(),((j['paidAmount'] as num?) ?? 0).toDouble(),(j['billNo'] as String?) ?? '',(j['note'] as String?) ?? '',((j['lines'] as List?) ?? []).whereType<Map>().map((e)=>PurchaseLine.fromJson(Map<String,dynamic>.from(e))).toList());
+}
+class Expense {
+  String id,category,note; double amount; int t;
+  Expense(this.id,this.category,this.amount,this.t,this.note);
+  Map<String,dynamic> toJson()=>{'id':id,'category':category,'amount':amount,'t':t,'note':note};
+  factory Expense.fromJson(Map<String,dynamic> j)=>Expense(j['id'] as String,(j['category'] as String?) ?? 'Other',((j['amount'] as num?) ?? 0).toDouble(),((j['t'] as num?) ?? 0).toInt(),(j['note'] as String?) ?? '');
 }
 
 class Snap {
@@ -221,7 +266,11 @@ class Snap {
   final List<Cust> custs;
   final List<Entry> ledger;
   final List<Sale> sales;
-  Snap(this.items, this.custs, this.ledger, this.sales);
+  final List<Supplier> suppliers;
+  final List<SupplierEntry> supplierLedger;
+  final List<Purchase> purchases;
+  final List<Expense> expenses;
+  Snap(this.items,this.custs,this.ledger,this.sales,{this.suppliers=const [],this.supplierLedger=const [],this.purchases=const [],this.expenses=const []});
 
   static Snap parse(String raw) {
     final m = jsonDecode(raw);
@@ -232,7 +281,8 @@ class Snap {
       return v.map((e) => f(Map<String, dynamic>.from(e as Map))).toList();
     }
 
-    return Snap(read('items', Item.fromJson), read('custs', Cust.fromJson), read('ledger', Entry.fromJson), read('sales', Sale.fromJson));
+    List<T> optional<T>(String k,T Function(Map<String,dynamic>) f){final v=m[k];if(v==null)return <T>[];if(v is! List)throw const FormatException('bad backup');return v.map((e)=>f(Map<String,dynamic>.from(e as Map))).toList();}
+    return Snap(read('items',Item.fromJson),read('custs',Cust.fromJson),read('ledger',Entry.fromJson),read('sales',Sale.fromJson),suppliers:optional('suppliers',Supplier.fromJson),supplierLedger:optional('supplierLedger',SupplierEntry.fromJson),purchases:optional('purchases',Purchase.fromJson),expenses:optional('expenses',Expense.fromJson));
   }
 
   static Snap? tryParse(String raw) {
@@ -249,6 +299,10 @@ class Store extends ChangeNotifier {
   List<Cust> custs = [];
   List<Entry> ledger = [];
   List<Sale> sales = [];
+  List<Supplier> suppliers = [];
+  List<SupplierEntry> supplierLedger = [];
+  List<Purchase> purchases = [];
+  List<Expense> expenses = [];
   SharedPreferences? prefs;
 
   static const key = 'dukan_v2';
@@ -272,6 +326,7 @@ class Store extends ChangeNotifier {
     custs = s.custs;
     ledger = s.ledger;
     sales = s.sales;
+    suppliers=s.suppliers; supplierLedger=s.supplierLedger; purchases=s.purchases; expenses=s.expenses;
   }
 
   Map<String, dynamic> _data() => {
@@ -279,6 +334,8 @@ class Store extends ChangeNotifier {
         'custs': custs.map((e) => e.toJson()).toList(),
         'ledger': ledger.map((e) => e.toJson()).toList(),
         'sales': sales.map((e) => e.toJson()).toList(),
+        'suppliers':suppliers.map((e)=>e.toJson()).toList(),'supplierLedger':supplierLedger.map((e)=>e.toJson()).toList(),
+        'purchases':purchases.map((e)=>e.toJson()).toList(),'expenses':expenses.map((e)=>e.toJson()).toList(),
       };
 
   void save() {
@@ -286,7 +343,7 @@ class Store extends ChangeNotifier {
     notifyListeners();
   }
 
-  String backupJson() => jsonEncode({'app': 'dukan', 'v': 3, ..._data()});
+  String backupJson() => jsonEncode({'app':'dukan','v':4,..._data()});
 
   int get lastBackup => prefs?.getInt('last_backup') ?? 0;
   void markBackup() {
@@ -312,9 +369,21 @@ class Store extends ChangeNotifier {
     return null;
   }
 
-  double balance(String cid) => ledger.where((e) => e.cid == cid).fold(0.0, (s, e) => s + (e.credit ? e.amt : -e.amt));
-  double get totalDue => custs.fold(0.0, (s, c) => s + balance(c.id));
-  List<Sale> get todaySales => sales.where((s) => isToday(s.t)).toList();
+  double balance(String cid)=>ledger.where((e)=>e.cid==cid).fold(0.0,(s,e)=>s+(e.credit?e.amt:-e.amt));
+  double get totalDue=>custs.fold(0.0,(s,c)=>s+balance(c.id));
+  List<Sale> get todaySales=>sales.where((s)=>isToday(s.t)).toList();
+  double saleDue(Sale sale){
+    if(sale.status!='completed')return 0;
+    double linkedDue(Sale x){final rows=ledger.where((e)=>e.sid==x.id).toList();if(rows.isEmpty)return x.dueAmount;return rows.fold(0.0,(sum,e)=>sum+(e.credit?e.amt:-e.amt)).clamp(0,x.amt).toDouble();}
+    final invoices=sales.where((x)=>x.cid==sale.cid&&x.status=='completed').toList()..sort((a,b)=>a.t.compareTo(b.t));
+    final dueById=<String,double>{for(final x in invoices)x.id:linkedDue(x)};
+    final oldPayments=ledger.where((e)=>e.cid==sale.cid&&!e.credit&&e.sid==null&&e.paymentMethod!='adjustment').toList()..sort((a,b)=>a.t.compareTo(b.t));
+    for(final payment in oldPayments){var remaining=payment.amt;for(final invoice in invoices){if(invoice.t>payment.t||remaining<=0.004)continue;final due=dueById[invoice.id]??0;final take=remaining<due?remaining:due;if(take>0){dueById[invoice.id]=r2(due-take);remaining=r2(remaining-take);}}}
+    return (dueById[sale.id]??0).clamp(0,sale.amt).toDouble();
+  }
+  double salePaid(Sale sale)=>r2((sale.amt-saleDue(sale)).clamp(0,sale.amt).toDouble());
+  double supplierBalance(String id)=>supplierLedger.where((e)=>e.supplierId==id).fold(0.0,(sum,e)=>sum+(e.payable?e.amount:-e.amount));
+  double get totalSupplierDue=>suppliers.fold(0.0,(sum,x)=>sum+supplierBalance(x.id));
 
   Item? itemById(String id) {
     for (final i in items) {
@@ -337,7 +406,7 @@ class Store extends ChangeNotifier {
     for (final s in sales) {
       if (s.t < lim) continue;
       for (final l in s.lines) {
-        m[l.iid] = (m[l.iid] ?? 0) + 1;
+        m[l.iid] = (m[l.iid] ?? 0) + l.q.round();
       }
     }
     return m;
@@ -351,20 +420,21 @@ class Store extends ChangeNotifier {
   }
 
   void deleteCust(String id) {
-    custs.removeWhere((c) => c.id == id);
-    ledger.removeWhere((e) => e.cid == id);
-    save();
+    if(sales.any((s)=>s.cid==id)||ledger.any((e)=>e.cid==id)) throw StateError('Customers with billing or khata history cannot be deleted. Edit the customer name instead.');
+    custs.removeWhere((c)=>c.id==id); save();
   }
 
-  void addEntry(String cid, bool credit, double amt, String note) {
-    ledger.add(Entry(newId(), cid, credit, r2(amt), DateTime.now().millisecondsSinceEpoch, note));
-    save();
-  }
-
-  void deleteEntry(Entry e) {
-    ledger.removeWhere((x) => x.id == e.id);
-    save();
-  }
+  void addEntry(String cid,bool credit,double amt,String note,{String paymentMethod='cash'}){if(amt<=0||!amt.isFinite)throw StateError('Enter a valid amount.');if(!custs.any((c)=>c.id==cid))throw StateError('Customer not found.');if(!credit){receiveCustomerPayment(cid,amt,note,paymentMethod:paymentMethod);return;}ledger.add(Entry(newId(),cid,true,r2(amt),DateTime.now().millisecondsSinceEpoch,note));save();}
+  void receiveCustomerPayment(String cid,double amount,String note,{String paymentMethod='cash'}){final value=r2(amount);final available=balance(cid);if(value<=0||!value.isFinite)throw StateError('Enter a valid payment amount.');if(value>available+0.004)throw StateError('Payment cannot exceed customer balance ${money(available)}.');var remaining=value;final invoices=sales.where((s)=>s.cid==cid&&s.status=='completed'&&saleDue(s)>0.004).toList()..sort((a,b)=>a.t.compareTo(b.t));final now=DateTime.now().millisecondsSinceEpoch;for(final sale in invoices){if(remaining<=0.004)break;final due=saleDue(sale);final take=remaining<due?remaining:due;ledger.add(Entry(newId(),cid,false,r2(take),now,note.isEmpty?'Payment · ${sale.billNo}':note,sid:sale.id,paymentMethod:paymentMethod));remaining=r2(remaining-take);}if(remaining>0.004)ledger.add(Entry(newId(),cid,false,remaining,now,note.isEmpty?'Khata payment':note,paymentMethod:paymentMethod));save();}
+  void deleteEntry(Entry e){if(e.sid!=null)throw StateError('Bill-linked entries cannot be deleted. Use a correcting entry.');ledger.removeWhere((x)=>x.id==e.id);save();}
+  Supplier addSupplier(String name,String phone,String address,String note){if(name.trim().isEmpty)throw StateError('Supplier name is required.');final x=Supplier(newId(),name.trim(),phone.trim(),address.trim(),note.trim());suppliers.add(x);save();return x;}
+  void recordPurchase(String supplierId,String itemId,double quantity,double unitCost,{double paid=0,String billNo='',String note='',String batchNumber='',String expiry=''}){final supplier=suppliers.where((x)=>x.id==supplierId).firstOrNull;final item=itemById(itemId);if(supplier==null||item==null)throw StateError('Choose a valid supplier and product.');if(quantity<=0||unitCost<0||!quantity.isFinite||!unitCost.isFinite)throw StateError('Enter a valid quantity and cost.');final total=r2(quantity*unitCost);if(paid<0||paid>total+0.004)throw StateError('Paid amount must be between zero and purchase total.');DateTime? exp;if(batchNumber.trim().isNotEmpty||expiry.trim().isNotEmpty){exp=DateTime.tryParse(expiry.trim());if(batchNumber.trim().isEmpty||exp==null)throw StateError('Enter both batch number and a valid expiry date.');if(exp.isBefore(DateTime.now()))throw StateError('Expiry date cannot be in the past.');}final oldQty=item.stock,oldCost=item.cost;if(!item.track){item.track=true;item.stock=0;}item.stock=r3(item.stock+quantity);if(oldQty+quantity>0)item.cost=r2((oldCost*oldQty+unitCost*quantity)/(oldQty+quantity));if(exp!=null)item.batches.add({'id':newId(),'number':batchNumber.trim(),'expiry':exp.toIso8601String().substring(0,10),'qty':quantity,'createdAt':DateTime.now().millisecondsSinceEpoch});if(oldCost!=item.cost||item.priceHistory.isEmpty)item.priceHistory.add({'at':DateTime.now().millisecondsSinceEpoch,'price':item.price,'cost':item.cost,'source':'purchase'});if(item.priceHistory.length>50)item.priceHistory.removeRange(0,item.priceHistory.length-50);final id=newId(),now=DateTime.now().millisecondsSinceEpoch;final line=PurchaseLine(item.id,item.name,quantity,unitCost,total,batchNumber:batchNumber.trim(),expiry:expiry.trim());purchases.add(Purchase(id,supplierId,now,total,r2(paid),billNo.trim(),note.trim(),[line]));supplierLedger.add(SupplierEntry(newId(),supplierId,true,total,now,'Purchase ${billNo.trim().isEmpty?id:billNo.trim()}',purchaseId:id));if(paid>0)supplierLedger.add(SupplierEntry(newId(),supplierId,false,r2(paid),now,'Payment for purchase',purchaseId:id,paymentMethod:'cash'));save();}
+  double purchaseDue(Purchase p){final rows=supplierLedger.where((e)=>e.purchaseId==p.id).toList();if(rows.isEmpty)return p.dueAmount;return rows.fold(0.0,(sum,e)=>sum+(e.payable?e.amount:-e.amount)).clamp(0,p.total).toDouble();}
+  void addSupplierPayment(String supplierId,double amount,{String method='cash',String note=''}){final value=r2(amount),due=supplierBalance(supplierId);if(!suppliers.any((x)=>x.id==supplierId))throw StateError('Supplier not found.');if(value<=0||value>due+0.004)throw StateError('Payment cannot exceed supplier due ${money(due)}.');var remaining=value;final invoices=purchases.where((p)=>p.supplierId==supplierId&&purchaseDue(p)>0.004).toList()..sort((a,b)=>a.t.compareTo(b.t));final now=DateTime.now().millisecondsSinceEpoch;for(final p in invoices){if(remaining<=0.004)break;final take=remaining<purchaseDue(p)?remaining:purchaseDue(p);supplierLedger.add(SupplierEntry(newId(),supplierId,false,r2(take),now,note.isEmpty?'Supplier payment':note,purchaseId:p.id,paymentMethod:method));remaining=r2(remaining-take);}if(remaining>0.004)supplierLedger.add(SupplierEntry(newId(),supplierId,false,remaining,now,note.isEmpty?'Supplier payment':note,paymentMethod:method));save();}
+  void addExpense(String category,double amount,String note){if(amount<=0||!amount.isFinite)throw StateError('Enter a valid expense amount.');expenses.add(Expense(newId(),category.trim().isEmpty?'Other':category.trim(),r2(amount),DateTime.now().millisecondsSinceEpoch,note.trim()));save();}
+  double expenseTotal({DateTime? from,DateTime? to})=>expenses.where((e){final d=DateTime.fromMillisecondsSinceEpoch(e.t);return(from==null||!d.isBefore(DateTime(from.year,from.month,from.day)))&&(to==null||d.isBefore(DateTime(to.year,to.month,to.day).add(const Duration(days:1))));}).fold(0.0,(sum,e)=>sum+e.amount);
+  Map<String,double> unitsSold({int days=30}){final cutoff=DateTime.now().millisecondsSinceEpoch-days*86400000;final m=<String,double>{};for(final sale in sales.where((x)=>x.status=='completed'&&x.t>=cutoff)){for(final l in sale.lines){m[l.iid]=(m[l.iid]??0)+l.q;}}return m;}
+  List<String> assistantInsights(){final out=<String>[];final low=items.where((i)=>i.track&&i.sellableStock<=i.low).toList()..sort((a,b)=>a.sellableStock.compareTo(b.sellableStock));if(low.isNotEmpty)out.add('${low.length} product(s) need restocking: ${low.take(3).map((e)=>e.name).join(', ')}.');final expired=items.where((i)=>i.expiredBatchStock>0).toList();if(expired.isNotEmpty)out.add('${expired.length} product(s) have expired batch stock; review and keep it out of sale.');final near=items.where((i)=>i.hasNearExpiryBatch).toList();if(near.isNotEmpty)out.add('${near.length} product(s) have batches expiring within 30 days: ${near.take(3).map((e)=>e.name).join(', ')}.');final dues=custs.where((c)=>balance(c.id)>0.004).toList()..sort((a,b)=>balance(b.id).compareTo(balance(a.id)));if(dues.isNotEmpty){final oldest=ledger.where((e)=>e.credit&&dues.any((c)=>c.id==e.cid)).toList()..sort((a,b)=>a.t.compareTo(b.t));final when=oldest.isEmpty?'': ' Oldest credit entry: ${dateText(oldest.first.t)}.';out.add('${dues.length} customer(s) have pending khata of ${money(totalDue)}. Highest due: ${dues.first.name} (${money(balance(dues.first.id))}).$when');}if(totalSupplierDue>0.004)out.add('Supplier payments pending: ${money(totalSupplierDue)}.');final noCost=items.where((i)=>i.cost<=0).length;if(noCost>0)out.add('$noCost product(s) have no cost price; profit estimates may be incomplete.');if(out.isEmpty)out.add('No urgent stock, expiry, or payment alerts right now.');return out;}
 
   Sale recordSale(Map<String, double> cart, String? cid,
       {double discount = 0, String paymentMethod = 'cash', double received = 0, String note = ''}) {
@@ -462,31 +532,8 @@ class Store extends ChangeNotifier {
     return sale;
   }
 
-  int undoSale(Sale s) {
-    var missing = 0;
-    for (final l in s.lines) {
-      final it = itemById(l.iid);
-      if (it == null) {
-        if (l.ds > 0) missing++;
-        continue;
-      }
-      if (it.track) {
-        it.stock = r3(it.stock + l.ds);
-        for (final allocation in l.batchAllocations) {
-          final batchId = allocation['batchId']?.toString();
-          Map<String, dynamic>? batch;
-          for (final candidate in it.batches) { if (candidate['id']?.toString() == batchId) { batch = candidate; break; } }
-          if (batch != null) {
-            batch['qty'] = r3(((batch['qty'] as num?) ?? 0).toDouble() + ((allocation['qty'] as num?) ?? 0).toDouble());
-          }
-        }
-      }
-    }
-    if (s.eid != null) ledger.removeWhere((e) => e.id == s.eid);
-    sales.removeWhere((x) => x.id == s.id);
-    save();
-    return missing;
-  }
+  int cancelSale(Sale s,{String reason='Cancelled / returned'}){if(s.status!='completed')return -1;final paidBefore=salePaid(s);final breakdown=<String,double>{};if(s.paidAmount>0&&s.paymentMethod!='credit')breakdown[s.paymentMethod]=r2(s.paidAmount);for(final e in ledger.where((e)=>e.sid==s.id&&!e.credit&&e.paymentMethod!='adjustment')){final method=e.paymentMethod.isEmpty?'unspecified':e.paymentMethod;breakdown[method]=r2((breakdown[method]??0)+e.amt);}final known=breakdown.values.fold(0.0,(a,b)=>a+b);if(paidBefore>known+0.004)breakdown['unspecified']=r2(paidBefore-known);var missing=0;for(final l in s.lines){final it=itemById(l.iid);if(it==null){if(l.ds>0)missing++;continue;}if(it.track){it.stock=r3(it.stock+l.ds);for(final a in l.batchAllocations){final bid=a['batchId']?.toString();Map<String,dynamic>? b;for(final candidate in it.batches){if(candidate['id']?.toString()==bid){b=candidate;break;}}if(b!=null)b['qty']=r3(((b['qty'] as num?)??0).toDouble()+((a['qty'] as num?)??0).toDouble());}}}final outstanding=saleDue(s);if(outstanding>0.004&&s.cid!=null)ledger.add(Entry(newId(),s.cid!,false,r2(outstanding),DateTime.now().millisecondsSinceEpoch,'Cancellation adjustment · ${s.billNo}',sid:s.id,paymentMethod:'adjustment'));s.refundAmount=paidBefore;s.refundBreakdown=breakdown;s.status='cancelled';s.cancelReason=reason;s.reversedAt=DateTime.now().millisecondsSinceEpoch;save();return missing;}
+  int undoSale(Sale s)=>cancelSale(s);
 }
 
 final store = Store();
@@ -675,7 +722,7 @@ class _HomeState extends State<Home> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: IndexedStack(index: tab, children: const [SellPage(), KhataPage(), ItemsPage(), ReportPage()]),
+      body: IndexedStack(index: tab, children: const [SellPage(), KhataPage(), ItemsPage(), ReportPage(), BusinessPage()]),
       bottomNavigationBar: NavigationBar(
         selectedIndex: tab,
         onDestinationSelected: (v) => setState(() => tab = v),
@@ -684,6 +731,7 @@ class _HomeState extends State<Home> {
           NavigationDestination(icon: Icon(Icons.menu_book_outlined), selectedIcon: Icon(Icons.menu_book), label: 'Credit'),
           NavigationDestination(icon: Icon(Icons.inventory_2_outlined), selectedIcon: Icon(Icons.inventory_2), label: 'Items'),
           NavigationDestination(icon: Icon(Icons.bar_chart_outlined), selectedIcon: Icon(Icons.bar_chart), label: 'Report'),
+        NavigationDestination(icon: Icon(Icons.business_center_outlined), selectedIcon: Icon(Icons.business_center), label: 'Business'),
         ],
       ),
     );
@@ -699,6 +747,7 @@ class SellPage extends StatefulWidget {
 class _SellPageState extends State<SellPage> {
   final cart = <String, double>{};
   String query = '';
+  bool checkoutBusy = false;
 
   double get total {
     double t = 0;
@@ -750,30 +799,25 @@ class _SellPageState extends State<SellPage> {
   }
 
   Future<void> checkout() async {
-    if (cart.isEmpty) return;
-    final config = await showModalBottomSheet<CheckoutConfig>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: paper,
-      builder: (_) => CheckoutSheet(cart: Map<String, double>.from(cart)),
-    );
-    if (config == null || !mounted) return;
+    if (checkoutBusy || cart.isEmpty) return;
+    checkoutBusy = true;
     try {
-      final sale = store.recordSale(
-        cart, config.customerId,
-        discount: config.discount,
-        paymentMethod: config.paymentMethod,
-        received: config.received,
-        note: config.note,
+      final config = await showModalBottomSheet<CheckoutConfig>(
+        context: context, isScrollControlled: true, backgroundColor: paper,
+        builder: (_) => CheckoutSheet(cart: Map<String, double>.from(cart)),
       );
-      setState(() => cart.clear());
-      if (!mounted) return;
-      await showSaleReceipt(context, sale);
-    } on StateError catch (e) {
-      if (mounted) snack(context, e.message ?? 'Could not save this bill.');
-    } catch (_) {
-      if (mounted) snack(context, 'Bill could not be saved. Your cart is still available.');
-    }
+      if (config == null || !mounted) return;
+      try {
+        final sale = store.recordSale(cart, config.customerId, discount: config.discount, paymentMethod: config.paymentMethod, received: config.received, note: config.note);
+        setState(() => cart.clear());
+        if (!mounted) return;
+        await showSaleReceipt(context, sale);
+      } on StateError catch (e) {
+        if (mounted) snack(context, e.message ?? 'Could not save this bill.');
+      } catch (_) {
+        if (mounted) snack(context, 'Bill could not be saved. Your cart is still available.');
+      }
+    } finally { checkoutBusy = false; }
   }
 
   Future<void> scanSell() async {
@@ -1080,13 +1124,14 @@ String saleReceiptText(Sale s) {
   final bill = s.billNo.isEmpty ? s.id : s.billNo;
   final rows = <String>[
     'DUKAN · BILL RECEIPT', 'Bill: $bill', 'Date: ${DateTime.fromMillisecondsSinceEpoch(s.t).day}/${DateTime.fromMillisecondsSinceEpoch(s.t).month}/${DateTime.fromMillisecondsSinceEpoch(s.t).year} ${timeText(s.t)}',
+    if (s.status == 'cancelled') 'STATUS: CANCELLED / RETURNED · Refund to process: ${money(s.refundAmount)}',
     if (store.custName(s.cid).isNotEmpty) 'Customer: ${store.custName(s.cid)}',
     '--------------------------------',
     for (final l in s.lines) '${l.name}  x${qty(l.q)}  ${money(l.amt)}',
     '--------------------------------',
     'Subtotal: ${money(s.subtotal)}', 'Discount: -${money(s.discount)}', 'GST: ${money(s.tax)}',
     'TOTAL: ${money(s.amt)}', 'Paid via ${s.paymentMethod.toUpperCase()}: ${money(s.paidAmount)}',
-    if (s.dueAmount > 0.004) 'Due: ${money(s.dueAmount)}',
+    if (store.saleDue(s) > 0.004) 'Due: ${money(store.saleDue(s))}',
     if (s.changeAmount > 0.004) 'Change: ${money(s.changeAmount)}',
     if (s.note.isNotEmpty) 'Note: ${s.note}', 'Thank you for shopping!'
   ];
@@ -1123,7 +1168,7 @@ Future<void> printSaleReceipt(BuildContext context, Sale s) async {
       pw.SizedBox(height: 5),
       pw.Row(mainAxisAlignment: pw.MainAxisAlignment.spaceBetween, children: [pw.Text('TOTAL', style: pw.TextStyle(fontWeight: pw.FontWeight.bold)), pw.Text('Rs ${s.amt.toStringAsFixed(2)}', style: pw.TextStyle(fontWeight: pw.FontWeight.bold))]),
       pw.Text('Paid (${s.paymentMethod.toUpperCase()}): Rs ${s.paidAmount.toStringAsFixed(2)}'),
-      if (s.dueAmount > 0.004) pw.Text('Due: Rs ${s.dueAmount.toStringAsFixed(2)}'),
+      if (store.saleDue(s) > 0.004) pw.Text('Due: Rs ${s.dueAmount.toStringAsFixed(2)}'),
       if (s.changeAmount > 0.004) pw.Text('Change: Rs ${s.changeAmount.toStringAsFixed(2)}'),
       if (s.note.isNotEmpty) pw.Text('Note: ${s.note}'),
       pw.SizedBox(height: 10), pw.Center(child: pw.Text('Thank you for shopping!')),
@@ -1153,7 +1198,7 @@ Future<void> showSaleReceipt(BuildContext context, Sale s) async {
       _totalRow('GST', money(s.tax)),
       _totalRow('Total', money(s.amt), strong: true),
       _totalRow('Paid · ${s.paymentMethod.toUpperCase()}', money(s.paidAmount)),
-      if (s.dueAmount > 0.004) _totalRow('Due', money(s.dueAmount)),
+      if (store.saleDue(s) > 0.004) _totalRow('Due', money(s.dueAmount)),
       if (s.changeAmount > 0.004) _totalRow('Change', money(s.changeAmount)),
       if (s.note.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: Text('Note: ${s.note}')),
     ]))),
@@ -1171,14 +1216,14 @@ class TodaySalesPage extends StatelessWidget {
   Future<void> undo(BuildContext context, Sale s) async {
     final ok = await confirm(
       context,
-      'Undo this sale?',
-      '${s.summary}\n${money(s.amt)}\n\nStock will be added back${s.eid != null ? ' and the customer credit will be removed' : ''}.',
-      ok: 'Undo sale',
+      'Cancel / return this bill?',
+      '${s.summary}\n${money(s.amt)}\n\nStock will be restored. Any remaining customer due will be reversed. If money was received, refund ${money(store.salePaid(s))} outside the app and confirm it separately.',
+      ok: 'Confirm return',
     );
     if (!ok) return;
     final miss = store.undoSale(s);
     if (!context.mounted) return;
-    snack(context, miss > 0 ? 'Sale removed. Some items no longer exist, so their stock was not restored.' : 'Sale removed. Stock restored.');
+    snack(context, miss < 0 ? 'This bill was already cancelled.' : miss > 0 ? 'Bill cancelled. Some deleted products could not be restored.' : 'Bill cancelled and stock restored. Process any refund separately.');
   }
 
   @override
@@ -1203,13 +1248,13 @@ class TodaySalesPage extends StatelessWidget {
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Text(s.summary, style: const TextStyle(fontWeight: FontWeight.w600)),
-                      Text('${timeText(s.t)}  ${s.dueAmount > 0.004 ? 'Due ${money(s.dueAmount)}${cn.isEmpty ? '' : ' · $cn'}' : 'Paid · ${s.paymentMethod.toUpperCase()}'}', style: const TextStyle(color: muted)),
+                      Text('${timeText(s.t)}  ${s.status == 'cancelled' ? 'CANCELLED · Refund ${money(s.refundAmount)}' : store.saleDue(s) > 0.004 ? 'Due ${money(store.saleDue(s))}${cn.isEmpty ? '' : ' · $cn'}' : 'Paid · ${s.paymentMethod.toUpperCase()}'}', style: TextStyle(color: s.status == 'cancelled' ? warn : muted)),
                     ]),
                   ),
                   Text(money(s.amt), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
                   TextButton(onPressed: () => showSaleReceipt(context, s), child: const Text('Bill')),
                   if (s.canUndo)
-                    TextButton(onPressed: () => undo(context, s), child: const Text('Undo', style: TextStyle(color: warn)))
+                    TextButton(onPressed: () => undo(context, s), child: const Text('Cancel / Return', style: TextStyle(color: warn)))
                   else
                     const SizedBox(width: 12),
                 ]),
@@ -1372,12 +1417,11 @@ class CustPage extends StatelessWidget {
   final String id;
   const CustPage(this.id, {super.key});
 
-  Future<void> entry(BuildContext context, bool credit) async {
-    final r = await form(context, credit ? 'Gave credit' : 'Payment received', ['Amount', 'Note (optional)'], ['', ''], nums: {0});
-    if (r == null) return;
-    final a = double.tryParse(r[0].replaceAll(',', '.')) ?? 0;
-    if (a <= 0) return;
-    store.addEntry(id, credit, a, r[1]);
+  Future<void> entry(BuildContext context,bool credit) async {
+    final r=await form(context,credit?'Gave credit':'Payment received',credit?['Amount','Note (optional)']:['Amount','Note (optional)','Method: cash / upi / bank'],credit?['','']:['','','cash'],nums:{0});
+    if(r==null)return;final a=double.tryParse(r[0].replaceAll(',','.'))??0;if(a<=0)return;final method=credit?'':(r.length>2?r[2].trim().toLowerCase():'cash');
+    if(!credit&&!['cash','upi','bank'].contains(method)){snack(context,'Choose cash, upi, or bank as the payment method.');return;}
+    try{store.addEntry(id,credit,a,r[1],paymentMethod:method);}on StateError catch(e){snack(context,e.message??'Could not save entry.');}
   }
 
   Future<void> removeEntry(BuildContext context, Entry e) async {
@@ -1406,7 +1450,7 @@ class CustPage extends StatelessWidget {
         '${b > 0.004 ? 'They still owe ${money(b)}. ' : ''}All $n credit entries will be removed.',
       );
       if (!ok) return;
-      store.deleteCust(cu.id);
+      try{store.deleteCust(cu.id);}on StateError catch(e){if(context.mounted)snack(context,e.message??'Customer cannot be deleted.');return;}
       if (context.mounted) Navigator.pop(context);
     }
   }
@@ -1472,7 +1516,7 @@ class CustPage extends StatelessWidget {
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Text(e.credit ? 'Credit given' : 'Payment received', style: const TextStyle(fontWeight: FontWeight.w600)),
-                      Text(e.note.isEmpty ? dateText(e.t) : '${dateText(e.t)}  ${e.note}', style: const TextStyle(color: muted)),
+                      Text('${dateText(e.t)}${e.paymentMethod.isEmpty ? '' : ' · ${e.paymentMethod.toUpperCase()}'}${e.note.isEmpty ? '' : '  ${e.note}'}', style: const TextStyle(color: muted)),
                     ]),
                   ),
                   Text('${e.credit ? '+' : '-'}${money(e.amt)}', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: e.credit ? warn : ink)),
@@ -1884,6 +1928,91 @@ class _CatalogPageState extends State<CatalogPage> {
   }
 }
 
+class BusinessPage extends StatelessWidget {
+  const BusinessPage({super.key});
+
+  Future<void> addSupplier(BuildContext context) async {
+    final r=await form(context,'Add supplier',['Supplier name','Phone','Address','Note'],['','','','']);
+    if(r==null)return;
+    try{store.addSupplier(r[0],r[1],r[2],r[3]);snack(context,'Supplier saved.');}on StateError catch(e){snack(context,e.message??'Could not save supplier.');}
+  }
+
+  Future<void> addExpense(BuildContext context) async {
+    final r=await form(context,'Record business expense',['Category','Amount','Note'],['Other','',''],nums:{1});
+    if(r==null)return;final a=double.tryParse(r[1].replaceAll(',','.'))??0;
+    try{store.addExpense(r[0],a,r[2]);snack(context,'Expense saved.');}on StateError catch(e){snack(context,e.message??'Could not save expense.');}
+  }
+
+  Future<void> addPurchase(BuildContext context) async {
+    if(store.suppliers.isEmpty){snack(context,'Add a supplier first.');return;}
+    if(store.items.isEmpty){snack(context,'Add products before recording a purchase.');return;}
+    String supplierId=store.suppliers.first.id,itemId=store.items.first.id;
+    final qtyC=TextEditingController(text:'1'),costC=TextEditingController(text:store.items.first.cost.toStringAsFixed(2)),paidC=TextEditingController(text:'0'),billC=TextEditingController(),batchC=TextEditingController(),expiryC=TextEditingController(),noteC=TextEditingController();
+    try {
+      await showDialog<void>(context:context,builder:(dialogContext)=>StatefulBuilder(builder:(ctx,setDialog)=>AlertDialog(
+        title:const Text('Record purchase'),content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
+          DropdownButtonFormField<String>(value:supplierId,decoration:deco('Supplier'),items:[for(final x in store.suppliers) DropdownMenuItem(value:x.id,child:Text(x.name))],onChanged:(v){if(v!=null)setDialog((){supplierId=v;});}),
+          const SizedBox(height:10),DropdownButtonFormField<String>(value:itemId,decoration:deco('Product'),items:[for(final x in store.items) DropdownMenuItem(value:x.id,child:Text(x.name))],onChanged:(v){if(v!=null)setDialog((){itemId=v;costC.text=store.itemById(v)?.cost.toStringAsFixed(2)??'0';});}),
+          const SizedBox(height:10),TextField(controller:qtyC,keyboardType:const TextInputType.numberWithOptions(decimal:true),decoration:deco('Quantity')),
+          const SizedBox(height:10),TextField(controller:costC,keyboardType:const TextInputType.numberWithOptions(decimal:true),decoration:deco('Purchase cost per unit')),
+          const SizedBox(height:10),TextField(controller:paidC,keyboardType:const TextInputType.numberWithOptions(decimal:true),decoration:deco('Paid now')),
+          const SizedBox(height:10),TextField(controller:billC,decoration:deco('Supplier bill number')),
+          const SizedBox(height:10),TextField(controller:batchC,decoration:deco('Batch number (optional)')),
+          const SizedBox(height:10),TextField(controller:expiryC,decoration:deco('Expiry YYYY-MM-DD (optional)')),
+          const SizedBox(height:10),TextField(controller:noteC,decoration:deco('Note (optional)')),
+          const Padding(padding:EdgeInsets.only(top:8),child:Text('This entry records one product line. Use the same supplier bill number for additional products on that invoice.',style:TextStyle(color:muted,fontSize:12))),
+        ])),actions:[TextButton(onPressed:()=>Navigator.pop(dialogContext),child:const Text('Cancel')),FilledButton(onPressed:(){final q=double.tryParse(qtyC.text.replaceAll(',','.'))??0,c=double.tryParse(costC.text.replaceAll(',','.'))??-1,p=double.tryParse(paidC.text.replaceAll(',','.'))??0;try{store.recordPurchase(supplierId,itemId,q,c,paid:p,billNo:billC.text,note:noteC.text,batchNumber:batchC.text,expiry:expiryC.text);Navigator.pop(dialogContext);snack(context,'Purchase saved and stock updated.');}on StateError catch(e){snack(context,e.message??'Purchase could not be saved.');}},child:const Text('Save purchase'))])));
+    } finally {qtyC.dispose();costC.dispose();paidC.dispose();billC.dispose();batchC.dispose();expiryC.dispose();noteC.dispose();}
+  }
+
+  Future<void> supplierList(BuildContext context) async {
+    await Navigator.push(context,MaterialPageRoute(builder:(_)=>const SupplierListPage()));
+  }
+
+  Future<void> assistant(BuildContext context) async {
+    await Navigator.push(context,MaterialPageRoute(builder:(_)=>const AssistantPage()));
+  }
+
+  @override Widget build(BuildContext context)=>SafeArea(child:ListenableBuilder(listenable:store,builder:(context,_){
+    final recent=store.purchases.toList()..sort((a,b)=>b.t.compareTo(a.t));
+    final recentExpenses=store.expenses.toList()..sort((a,b)=>b.t.compareTo(a.t));
+    return ListView(padding:const EdgeInsets.fromLTRB(20,18,20,24),children:[
+      const Text('Business',style:TextStyle(fontSize:28,fontWeight:FontWeight.w700)),
+      const SizedBox(height:14),Row(children:[Expanded(child:statCard('Supplier due',money(store.totalSupplierDue))),const SizedBox(width:10),Expanded(child:statCard('Customers due',money(store.totalDue)))]),
+      const SizedBox(height:18),const Text('Business tools',style:TextStyle(fontSize:18,fontWeight:FontWeight.w700)),
+      const SizedBox(height:8),FilledButton.icon(style:bigBtn,onPressed:()=>addPurchase(context),icon:const Icon(Icons.add_shopping_cart),label:const Text('Record purchase & update stock')),
+      const SizedBox(height:8),OutlinedButton.icon(style:bigOutline,onPressed:()=>addSupplier(context),icon:const Icon(Icons.person_add_alt_1),label:const Text('Add supplier')),
+      const SizedBox(height:8),OutlinedButton.icon(style:bigOutline,onPressed:()=>supplierList(context),icon:const Icon(Icons.account_balance_wallet_outlined),label:const Text('Supplier ledger & payments')),
+      const SizedBox(height:8),OutlinedButton.icon(style:bigOutline,onPressed:()=>addExpense(context),icon:const Icon(Icons.receipt_long_outlined),label:const Text('Record expense')),
+      const SizedBox(height:8),OutlinedButton.icon(style:bigOutline,onPressed:()=>assistant(context),icon:const Icon(Icons.lightbulb_outline),label:const Text('Smart business assistant')),
+      const SizedBox(height:20),const Text('Recent purchases',style:TextStyle(fontSize:18,fontWeight:FontWeight.w700)),
+      if(recent.isEmpty)const Padding(padding:EdgeInsets.only(top:8),child:Text('No purchases recorded yet.',style:TextStyle(color:muted))),
+      for(final p in recent.take(5))ListTile(contentPadding:EdgeInsets.zero,title:Text(p.lines.map((e)=>e.itemName).join(', ')),subtitle:Text('${store.suppliers.where((x)=>x.id==p.supplierId).firstOrNull?.name??'Supplier'} · ${dateText(p.t)}'),trailing:Column(mainAxisAlignment:MainAxisAlignment.center,crossAxisAlignment:CrossAxisAlignment.end,children:[Text(money(p.total),style:const TextStyle(fontWeight:FontWeight.w700)),Text('Due ${money(store.purchaseDue(p))}',style:const TextStyle(color:muted,fontSize:12))])),
+      const SizedBox(height:12),const Text('Recent expenses',style:TextStyle(fontSize:18,fontWeight:FontWeight.w700)),
+      if(recentExpenses.isEmpty)const Padding(padding:EdgeInsets.only(top:8),child:Text('No expenses recorded yet.',style:TextStyle(color:muted))),
+      for(final e in recentExpenses.take(5))ListTile(contentPadding:EdgeInsets.zero,title:Text(e.category),subtitle:Text('${dateText(e.t)}${e.note.isEmpty?'':' · ${e.note}'}'),trailing:Text(money(e.amount),style:const TextStyle(fontWeight:FontWeight.w700))),
+    ]);
+  }));
+}
+
+Widget statCard(String label,String value)=>Container(padding:const EdgeInsets.all(16),decoration:BoxDecoration(color:mist,borderRadius:BorderRadius.circular(16)),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(label,style:const TextStyle(color:muted,fontSize:13)),const SizedBox(height:5),Text(value,style:const TextStyle(fontSize:20,fontWeight:FontWeight.w700))]));
+
+class SupplierListPage extends StatelessWidget {
+  const SupplierListPage({super.key});
+  @override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:const Text('Suppliers')),body:ListenableBuilder(listenable:store,builder:(context,_){final list=[...store.suppliers]..sort((a,b)=>store.supplierBalance(b.id).compareTo(store.supplierBalance(a.id)));if(list.isEmpty)return const Empty('No suppliers yet','Add suppliers from the Business tab.');return ListView.separated(itemCount:list.length,separatorBuilder:(_,__)=>const Divider(height:1),itemBuilder:(context,i){final x=list[i];return ListTile(title:Text(x.name,style:const TextStyle(fontWeight:FontWeight.w600)),subtitle:Text(x.phone.isEmpty?'Supplier ledger':x.phone),trailing:Text(money(store.supplierBalance(x.id)),style:TextStyle(fontWeight:FontWeight.w700,color:store.supplierBalance(x.id)>0?warn:ink)),onTap:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>SupplierDetailPage(x.id)));});}}));
+}
+
+class SupplierDetailPage extends StatelessWidget {
+  final String id; const SupplierDetailPage(this.id,{super.key});
+  Future<void> payment(BuildContext context)async{final r=await form(context,'Pay supplier',['Amount','Method: cash / upi / bank','Note'],['','cash',''],nums:{0});if(r==null)return;final a=double.tryParse(r[0].replaceAll(',','.'))??0;final m=r[1].trim().toLowerCase();if(!['cash','upi','bank'].contains(m)){snack(context,'Choose cash, upi, or bank.');return;}try{store.addSupplierPayment(id,a,method:m,note:r[2]);}on StateError catch(e){snack(context,e.message??'Payment failed.');}}
+  @override Widget build(BuildContext context)=>ListenableBuilder(listenable:store,builder:(context,_){final found=store.suppliers.where((x)=>x.id==id).toList();if(found.isEmpty)return const Scaffold();final supplier=found.first;final entries=store.supplierLedger.where((e)=>e.supplierId==id).toList()..sort((a,b)=>b.t.compareTo(a.t));final purchases=store.purchases.where((p)=>p.supplierId==id).toList()..sort((a,b)=>b.t.compareTo(a.t));return Scaffold(appBar:AppBar(title:Text(supplier.name)),body:ListView(padding:const EdgeInsets.all(20),children:[Container(padding:const EdgeInsets.all(20),decoration:BoxDecoration(color:mist,borderRadius:BorderRadius.circular(16)),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[const Text('Outstanding payable',style:TextStyle(color:muted)),Text(money(store.supplierBalance(id)),style:const TextStyle(fontSize:34,fontWeight:FontWeight.w700)),if(supplier.phone.isNotEmpty)Text(supplier.phone)])),const SizedBox(height:12),FilledButton(style:bigBtn,onPressed:store.supplierBalance(id)>0?()=>payment(context):null,child:const Text('Record payment')),const SizedBox(height:20),const Text('Purchase invoices',style:TextStyle(fontSize:18,fontWeight:FontWeight.w700)),for(final p in purchases)ListTile(contentPadding:EdgeInsets.zero,title:Text(p.billNo.isEmpty?'Purchase ${p.id.substring(0,6)}':p.billNo),subtitle:Text('${dateText(p.t)} · ${p.lines.map((x)=>x.itemName).join(', ')}'),trailing:Text('Due ${money(store.purchaseDue(p))}')),const SizedBox(height:12),const Text('Supplier ledger',style:TextStyle(fontSize:18,fontWeight:FontWeight.w700)),for(final e in entries)ListTile(contentPadding:EdgeInsets.zero,title:Text(e.payable?'Purchase payable':'Payment made'),subtitle:Text('${dateText(e.t)}${e.paymentMethod.isEmpty?'':' · ${e.paymentMethod.toUpperCase()}'} · ${e.note}'),trailing:Text('${e.payable?'+':'-'}${money(e.amount)}',style:TextStyle(fontWeight:FontWeight.w700,color:e.payable?warn:ink))) ]));});
+}
+
+class AssistantPage extends StatelessWidget {
+  const AssistantPage({super.key});
+  @override Widget build(BuildContext context)=>Scaffold(appBar:AppBar(title:const Text('Smart business assistant')),body:ListenableBuilder(listenable:store,builder:(context,_){final insights=store.assistantInsights();return ListView(padding:const EdgeInsets.all(20),children:[const Text('Business alerts',style:TextStyle(fontSize:22,fontWeight:FontWeight.w700)),const SizedBox(height:6),const Text('These suggestions are calculated from your saved stock, expiry, customer, supplier and cost data. They are rule-based insights, not predictions.',style:TextStyle(color:muted)),const SizedBox(height:16),for(var i=0;i<insights.length;i++)Container(margin:const EdgeInsets.only(bottom:10),padding:const EdgeInsets.all(16),decoration:BoxDecoration(color:mist,borderRadius:BorderRadius.circular(14)),child:Row(crossAxisAlignment:CrossAxisAlignment.start,children:[Icon(i==0?Icons.notifications_active_outlined:Icons.lightbulb_outline,color:ink),const SizedBox(width:10),Expanded(child:Text(insights[i],style:const TextStyle(fontWeight:FontWeight.w500)))])),const SizedBox(height:8),OutlinedButton(onPressed:()=>Navigator.pop(context),child:const Text('Back to Business'))]);}));
+}
+
 class ReportPage extends StatelessWidget {
   const ReportPage({super.key});
 
@@ -1947,27 +2076,32 @@ class ReportPage extends StatelessWidget {
         listenable: store,
         builder: (context, _) {
           final now = DateTime.now();
-          final today = store.todaySales;
+          final today = store.todaySales.where((x)=>x.status=='completed').toList();
           final sum = today.fold(0.0, (s, x) => s + x.amt);
           final profit = today.fold(0.0, (s, x) => s + x.profit);
-          final cashSales = today.where((x) => x.paymentMethod == 'cash').fold(0.0, (s, x) => s + x.paidAmount);
-          final upiSales = today.where((x) => x.paymentMethod == 'upi').fold(0.0, (s, x) => s + x.paidAmount);
-          final creditSales = today.fold(0.0, (s, x) => s + x.dueAmount);
-          final paid = store.ledger.where((e) => !e.credit && e.sid == null && isToday(e.t)).fold(0.0, (s, e) => s + e.amt);
+          final todayPayments=store.ledger.where((e)=>!e.credit&&e.paymentMethod!='adjustment'&&isToday(e.t));
+          final cashSales = today.where((x) => x.paymentMethod == 'cash').fold(0.0, (s, x) => s + x.paidAmount) + store.sales.where((x)=>x.status=='cancelled'&&isToday(x.reversedAt)&&isToday(x.t)&&x.paymentMethod=='cash').fold(0.0,(s,x)=>s+x.paidAmount) + todayPayments.where((e)=>e.paymentMethod=='cash').fold(0.0,(s,e)=>s+e.amt) - store.sales.where((x)=>x.status=='cancelled'&&isToday(x.reversedAt)).fold(0.0,(s,x)=>s+(x.refundBreakdown['cash']??0));
+          final upiSales = today.where((x) => x.paymentMethod == 'upi').fold(0.0, (s, x) => s + x.paidAmount) + store.sales.where((x)=>x.status=='cancelled'&&isToday(x.reversedAt)&&isToday(x.t)&&x.paymentMethod=='upi').fold(0.0,(s,x)=>s+x.paidAmount) + todayPayments.where((e)=>e.paymentMethod=='upi').fold(0.0,(s,e)=>s+e.amt) - store.sales.where((x)=>x.status=='cancelled'&&isToday(x.reversedAt)).fold(0.0,(s,x)=>s+(x.refundBreakdown['upi']??0));
+          final creditSales = today.fold(0.0, (s, x) => s + store.saleDue(x));
+          final paid = todayPayments.fold(0.0,(s,e)=>s+e.amt);
           final manualCredit = store.ledger.where((e) => e.credit && e.sid == null && isToday(e.t)).fold(0.0, (s, e) => s + e.amt);
           final month = store.sales.where((x) {
+            if(x.status!='completed') return false;
             final d = DateTime.fromMillisecondsSinceEpoch(x.t);
             return d.year == now.year && d.month == now.month;
           }).toList();
           final mSum = month.fold(0.0, (s, x) => s + x.amt);
           final mProfit = month.fold(0.0, (s, x) => s + x.profit);
+          final todayExpense=store.expenseTotal(from:DateTime(now.year,now.month,now.day),to:DateTime(now.year,now.month,now.day));
+          final monthExpense=store.expenseTotal(from:DateTime(now.year,now.month,1),to:DateTime(now.year,now.month+1,0));
+          final velocity=store.unitsSold(days:30).entries.toList()..sort((a,b)=>b.value.compareTo(a.value));
           final days = <MapEntry<DateTime, double>>[];
           for (var i = 0; i < 7; i++) {
             final d = DateTime(now.year, now.month, now.day - i);
-            final t = store.sales.where((x) => sameDay(x.t, d)).fold(0.0, (s, x) => s + x.amt);
+            final t = store.sales.where((x) => x.status=='completed' && sameDay(x.t, d)).fold(0.0, (s, x) => s + x.amt);
             days.add(MapEntry(d, t));
           }
-          final low = store.items.where((i) => i.isLow).toList()..sort((a, b) => a.stock.compareTo(b.stock));
+          final low = store.items.where((i) => i.track && i.sellableStock <= i.low).toList()..sort((a, b) => a.sellableStock.compareTo(b.sellableStock));
           final hasData = store.items.isNotEmpty || store.custs.isNotEmpty || store.sales.isNotEmpty;
           final stale = hasData && (store.lastBackup == 0 || now.millisecondsSinceEpoch - store.lastBackup > 7 * 86400000);
           return ListView(padding: const EdgeInsets.fromLTRB(20, 0, 20, 24), children: [
@@ -1989,6 +2123,8 @@ class ReportPage extends StatelessWidget {
             Row(children: [stat('Total sales', money(sum)), const SizedBox(width: 10), stat('Profit', money(profit))]),
             const SizedBox(height: 10),
             Row(children: [stat('Cash received', money(cashSales)), const SizedBox(width: 10), stat('UPI received', money(upiSales))]),
+            const SizedBox(height: 10),
+            Row(children:[stat('Khata payments',money(paid)),const SizedBox(width:10),stat('Refunds',money(store.sales.where((x)=>x.status=='cancelled'&&isToday(x.reversedAt)).fold(0.0,(a,x)=>a+x.refundAmount)),color:warn)]),
              const SizedBox(height: 10),
              Row(children: [stat('Credit due', money(creditSales + manualCredit)), const SizedBox(width: 10), stat('Khata payments', money(paid))]),
             const Padding(
@@ -1996,9 +2132,18 @@ class ReportPage extends StatelessWidget {
               child: Text('Profit counts only items that have a cost price.', style: TextStyle(color: muted, fontSize: 12)),
             ),
             title('This month'),
-            Row(children: [stat('Total sales', money(mSum)), const SizedBox(width: 10), stat('Profit', money(mProfit))]),
+            Row(children: [stat('Total sales', money(mSum)), const SizedBox(width: 10), stat('Gross profit*', money(mProfit))]),
             const SizedBox(height: 10),
-            Row(children: [stat('To collect (credit)', money(store.totalDue), color: store.totalDue > 0 ? warn : ink)]),
+            Row(children: [stat('Expenses',money(monthExpense),color:warn),const SizedBox(width:10),stat('Est. net',money(mProfit-monthExpense))]),
+            const Padding(padding:EdgeInsets.only(top:6),child:Text('*Profit is an estimate based on saved item cost at sale time; missing cost prices are excluded.',style:TextStyle(color:muted,fontSize:12))),
+            const SizedBox(height: 10),
+            Row(children: [stat('To collect (credit)', money(store.totalDue), color: store.totalDue > 0 ? warn : ink),const SizedBox(width:10),stat('Supplier due',money(store.totalSupplierDue),color:store.totalSupplierDue>0?warn:ink)]),
+            title('Expenses today'),
+            Row(children:[stat('Today',money(todayExpense)),const SizedBox(width:10),stat('This month',money(monthExpense))]),
+            title('Product movement · last 30 days'),
+            if(velocity.isEmpty) const Text('Sales data will appear here after bills are recorded.',style:TextStyle(color:muted)),
+            for(final e in velocity.take(5)) Padding(padding:const EdgeInsets.symmetric(vertical:5),child:Row(children:[Expanded(child:Text(store.itemById(e.key)?.name??'Deleted product')),Text('${qty(e.value)} sold',style:const TextStyle(fontWeight:FontWeight.w700))])),
+            if(velocity.length>5) Padding(padding:const EdgeInsets.only(top:6),child:Text('Slow / no sales: ${store.items.where((i)=>!velocity.take(5).any((e)=>e.key==i.id)).take(5).map((i)=>i.name).join(', ')}',style:const TextStyle(color:muted,fontSize:12))),
             title('Last 7 days'),
             for (final e in days)
               Container(
