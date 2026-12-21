@@ -4,6 +4,10 @@ import 'phase2.dart';
 import 'phase3.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:share_plus/share_plus.dart';
+import 'package:pdf/widgets.dart' as pw;
+import 'package:pdf/pdf.dart';
+import 'package:printing/printing.dart';
 import 'catalog.dart';
 import 'emoji.dart';
 
@@ -72,7 +76,7 @@ String newId() => '${DateTime.now().microsecondsSinceEpoch}${_idn++}';
 
 class Item {
   String id, name;
-  double price, cost, stock, low;
+  double price, cost, stock, low, taxRate;
   bool track;
   String code;
   List<Map<String, dynamic>> priceHistory;
@@ -81,7 +85,7 @@ class Item {
       {this.track = true, this.low = 3, this.code = '', List<Map<String, dynamic>>? priceHistory, List<Map<String, dynamic>>? batches})
       : priceHistory = priceHistory ?? [], batches = batches ?? [];
   Map<String, dynamic> toJson() =>
-      {'id': id, 'name': name, 'price': price, 'cost': cost, 'stock': stock, 'track': track, 'low': low, 'code': code, 'priceHistory': priceHistory, 'batches': batches};
+      {'id': id, 'name': name, 'price': price, 'cost': cost, 'stock': stock, 'track': track, 'low': low, 'code': code, 'taxRate': taxRate, 'priceHistory': priceHistory, 'batches': batches};
   factory Item.fromJson(Map<String, dynamic> j) {
     final stock = ((j['stock'] as num?) ?? 0).toDouble();
     return Item(
@@ -93,6 +97,7 @@ class Item {
       track: (j['track'] as bool?) ?? stock > 0,
       low: ((j['low'] as num?) ?? 3).toDouble(),
       code: (j['code'] as String?) ?? '',
+      taxRate: ((j['taxRate'] as num?) ?? 0).toDouble(),
       priceHistory: ((j['priceHistory'] as List?) ?? [])
           .whereType<Map>()
           .map((entry) => Map<String, dynamic>.from(entry))
@@ -144,10 +149,16 @@ class Entry {
 
 class Line {
   String iid, name;
-  double q, amt, ds;
+  double q, amt, ds, unitPrice, taxRate, discountAmt, taxAmt;
   List<Map<String, dynamic>> batchAllocations;
-  Line(this.iid, this.name, this.q, this.amt, this.ds, {List<Map<String, dynamic>>? batchAllocations}) : batchAllocations = batchAllocations ?? [];
-  Map<String, dynamic> toJson() => {'iid': iid, 'name': name, 'q': q, 'amt': amt, 'ds': ds, 'batchAllocations': batchAllocations};
+  Line(this.iid, this.name, this.q, this.amt, this.ds,
+      {List<Map<String, dynamic>>? batchAllocations, this.unitPrice = 0, this.taxRate = 0, this.discountAmt = 0, this.taxAmt = 0})
+      : batchAllocations = batchAllocations ?? [];
+  Map<String, dynamic> toJson() => {
+        'iid': iid, 'name': name, 'q': q, 'amt': amt, 'ds': ds,
+        'batchAllocations': batchAllocations, 'unitPrice': unitPrice,
+        'taxRate': taxRate, 'discountAmt': discountAmt, 'taxAmt': taxAmt,
+      };
   factory Line.fromJson(Map<String, dynamic> j) => Line(
         j['iid'] as String,
         j['name'] as String,
@@ -155,37 +166,54 @@ class Line {
         (j['amt'] as num).toDouble(),
         ((j['ds'] as num?) ?? 0).toDouble(),
         batchAllocations: ((j['batchAllocations'] as List?) ?? []).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList(),
+        unitPrice: ((j['unitPrice'] as num?) ?? 0).toDouble(),
+        taxRate: ((j['taxRate'] as num?) ?? 0).toDouble(),
+        discountAmt: ((j['discountAmt'] as num?) ?? 0).toDouble(),
+        taxAmt: ((j['taxAmt'] as num?) ?? 0).toDouble(),
       );
 }
 
 class Sale {
-  String id, summary;
+  String id, summary, paymentMethod, billNo, note;
   int t;
-  double amt, profit;
+  double amt, profit, subtotal, discount, tax, paidAmount, changeAmount;
   List<Line> lines;
   String? cid, eid;
-  Sale(this.id, this.t, this.amt, this.profit, this.summary, {this.lines = const [], this.cid, this.eid});
+  Sale(this.id, this.t, this.amt, this.profit, this.summary,
+      {this.lines = const [], this.cid, this.eid, this.subtotal = 0, this.discount = 0,
+       this.tax = 0, this.paymentMethod = 'cash', this.paidAmount = 0,
+       this.changeAmount = 0, this.billNo = '', this.note = ''});
   bool get canUndo => lines.isNotEmpty;
+  double get dueAmount => (amt - paidAmount).clamp(0, amt).toDouble();
   Map<String, dynamic> toJson() => {
-        'id': id,
-        't': t,
-        'amt': amt,
-        'profit': profit,
-        'summary': summary,
-        'lines': lines.map((e) => e.toJson()).toList(),
-        'cid': cid,
-        'eid': eid,
+        'id': id, 't': t, 'amt': amt, 'profit': profit, 'summary': summary,
+        'lines': lines.map((e) => e.toJson()).toList(), 'cid': cid, 'eid': eid,
+        'subtotal': subtotal, 'discount': discount, 'tax': tax,
+        'paymentMethod': paymentMethod, 'paidAmount': paidAmount,
+        'changeAmount': changeAmount, 'billNo': billNo, 'note': note,
       };
-  factory Sale.fromJson(Map<String, dynamic> j) => Sale(
-        j['id'] as String,
-        (j['t'] as num).toInt(),
-        (j['amt'] as num).toDouble(),
-        ((j['profit'] as num?) ?? 0).toDouble(),
-        (j['summary'] as String?) ?? '',
-        lines: ((j['lines'] as List?) ?? const []).map((e) => Line.fromJson(Map<String, dynamic>.from(e as Map))).toList(),
-        cid: j['cid'] as String?,
-        eid: j['eid'] as String?,
-      );
+  factory Sale.fromJson(Map<String, dynamic> j) {
+    final amount = (j['amt'] as num).toDouble();
+    final customerId = j['cid'] as String?;
+    return Sale(
+      j['id'] as String,
+      (j['t'] as num).toInt(),
+      amount,
+      ((j['profit'] as num?) ?? 0).toDouble(),
+      (j['summary'] as String?) ?? '',
+      lines: ((j['lines'] as List?) ?? const []).map((e) => Line.fromJson(Map<String, dynamic>.from(e as Map))).toList(),
+      cid: customerId,
+      eid: j['eid'] as String?,
+      subtotal: ((j['subtotal'] as num?) ?? amount).toDouble(),
+      discount: ((j['discount'] as num?) ?? 0).toDouble(),
+      tax: ((j['tax'] as num?) ?? 0).toDouble(),
+      paymentMethod: (j['paymentMethod'] as String?) ?? (customerId == null ? 'cash' : 'credit'),
+      paidAmount: ((j['paidAmount'] as num?) ?? (customerId == null ? amount : 0)).toDouble(),
+      changeAmount: ((j['changeAmount'] as num?) ?? 0).toDouble(),
+      billNo: (j['billNo'] as String?) ?? '',
+      note: (j['note'] as String?) ?? '',
+    );
+  }
 }
 
 class Snap {
@@ -338,25 +366,64 @@ class Store extends ChangeNotifier {
     save();
   }
 
-  List<String> recordSale(Map<String, double> cart, String? cid) {
-    final warns = <String>[];
-    final lines = <Line>[];
-    double amt = 0, profit = 0;
+  Sale recordSale(Map<String, double> cart, String? cid,
+      {double discount = 0, String paymentMethod = 'cash', double received = 0, String note = ''}) {
+    if (cart.isEmpty) throw StateError('Cart is empty.');
+    // Validate the entire cart before mutating stock: no partial or over-stock sale.
     for (final e in cart.entries) {
       final it = itemById(e.key);
-      if (it == null) continue;
+      if (it == null) throw StateError('A product in the cart no longer exists.');
+      if (e.value <= 0) throw StateError('Product quantity must be greater than zero.');
+      if (it.track && e.value > it.sellableStock + 0.000001) {
+        throw StateError('${it.name}: only ${qty(it.sellableStock)} sellable stock available.');
+      }
+    }
+    final subtotal = r2(cart.entries.fold<double>(0, (sum, e) => sum + ((itemById(e.key)?.price ?? 0) * e.value)));
+    if (discount < 0 || discount > subtotal + 0.000001) throw StateError('Discount cannot exceed the subtotal.');
+    discount = r2(discount.clamp(0, subtotal).toDouble());
+    if (paymentMethod != 'cash' && paymentMethod != 'upi' && paymentMethod != 'credit') throw StateError('Choose a valid payment method.');
+    if (received < 0) throw StateError('Received amount cannot be negative.');
+    if (paymentMethod == 'credit' && received > 0) throw StateError('Credit sale cannot have an upfront received amount.');
+    double projectedTax = 0;
+    var projectedDiscount = 0.0;
+    final previewEntries = cart.entries.toList();
+    for (var index = 0; index < previewEntries.length; index++) {
+      final e = previewEntries[index];
+      final it = itemById(e.key)!;
+      final gross = r2(it.price * e.value);
+      final part = index == previewEntries.length - 1 ? r2(discount - projectedDiscount) : (subtotal <= 0 ? 0 : r2(discount * gross / subtotal));
+      projectedDiscount = r2(projectedDiscount + part);
+      projectedTax = r2(projectedTax + r2((gross - part) * it.taxRate / 100));
+    }
+    final projectedTotal = r2(subtotal - discount + projectedTax);
+    if (paymentMethod == 'upi' && received > projectedTotal + 0.000001) throw StateError('UPI received amount cannot exceed the bill total.');
+    final projectedPaid = paymentMethod == 'credit' ? 0.0 : r2(received.clamp(0, projectedTotal).toDouble());
+    if (projectedTotal - projectedPaid > 0.004 && cid == null) throw StateError('Select a customer to save the remaining balance as credit.');
+    final lines = <Line>[];
+    double tax = 0, profit = 0, allocatedDiscount = 0, total = 0;
+    final entries = cart.entries.toList();
+    for (var index = 0; index < entries.length; index++) {
+      final e = entries[index];
+      final it = itemById(e.key)!;
       final q = e.value;
-      final a = r2(it.price * q);
+      final gross = r2(it.price * q);
+      final lineDiscount = index == entries.length - 1
+          ? r2(discount - allocatedDiscount)
+          : (subtotal <= 0 ? 0 : r2(discount * gross / subtotal));
+      allocatedDiscount = r2(allocatedDiscount + lineDiscount);
+      final taxable = (gross - lineDiscount).clamp(0, gross).toDouble();
+      final lineTax = r2(taxable * it.taxRate / 100);
+      final lineTotal = r2(taxable + lineTax);
+      tax = r2(tax + lineTax);
+      total = r2(total + lineTotal);
+      if (it.cost > 0) profit += (it.price - it.cost) * q - lineDiscount;
       var ds = 0.0;
       final allocations = <Map<String, dynamic>>[];
       if (it.track) {
-        final availableToSell = it.sellableStock;
-        ds = q < availableToSell ? q : availableToSell;
-        if (q > availableToSell) warns.add(it.name);
+        ds = q;
         var remaining = ds;
-        final batches = it.activeBatches.where((batch) => !(DateTime.tryParse((batch['expiry'] ?? '').toString())?.isBefore(DateTime.now()) ?? false)).toList()..sort((a, b) =>
-            (DateTime.tryParse((a['expiry'] ?? '').toString()) ?? DateTime(9999)).compareTo(
-            DateTime.tryParse((b['expiry'] ?? '').toString()) ?? DateTime(9999)));
+        final batches = it.activeBatches.where((batch) => !(DateTime.tryParse((batch['expiry'] ?? '').toString())?.isBefore(DateTime.now()) ?? false)).toList()
+          ..sort((a, b) => (DateTime.tryParse((a['expiry'] ?? '').toString()) ?? DateTime(9999)).compareTo(DateTime.tryParse((b['expiry'] ?? '').toString()) ?? DateTime(9999)));
         for (final batch in batches) {
           if (remaining <= 0) break;
           final available = ((batch['qty'] as num?) ?? 0).toDouble();
@@ -368,24 +435,31 @@ class Store extends ChangeNotifier {
         }
         it.stock = r3(it.stock - ds);
       }
-      if (it.cost > 0) profit += (it.price - it.cost) * q;
-      amt += a;
-      lines.add(Line(it.id, it.name, q, a, ds, batchAllocations: allocations));
+      lines.add(Line(it.id, it.name, q, lineTotal, ds,
+          batchAllocations: allocations, unitPrice: it.price, taxRate: it.taxRate,
+          discountAmt: lineDiscount, taxAmt: lineTax));
     }
-    if (lines.isEmpty) return warns;
-    amt = r2(amt);
+    total = r2(total);
+    tax = r2(tax);
     profit = r2(profit);
+    final paid = projectedPaid;
+    final change = paymentMethod == 'cash' ? r2((received - total).clamp(0, double.infinity).toDouble()) : 0.0;
+    final due = r2(total - paid);
     final now = DateTime.now().millisecondsSinceEpoch;
     final sid = newId();
+    final billNo = 'DK-${sid.substring(sid.length - 10)}';
     final summary = lines.map((l) => '${l.name} x${qty(l.q)}').join(', ');
     String? eid;
-    if (cid != null) {
+    if (cid != null && due > 0.004) {
       eid = newId();
-      ledger.add(Entry(eid, cid, true, amt, now, summary, sid: sid));
+      ledger.add(Entry(eid, cid, true, due, now, 'Bill $billNo · $summary', sid: sid));
     }
-    sales.add(Sale(sid, now, amt, profit, summary, lines: lines, cid: cid, eid: eid));
+    final sale = Sale(sid, now, total, profit, summary, lines: lines, cid: cid, eid: eid,
+        subtotal: subtotal, discount: discount, tax: tax, paymentMethod: paymentMethod,
+        paidAmount: paid, changeAmount: change, billNo: billNo, note: note);
+    sales.add(sale);
     save();
-    return warns;
+    return sale;
   }
 
   int undoSale(Sale s) {
@@ -639,12 +713,9 @@ class _SellPageState extends State<SellPage> {
     final r = await form(context, it.name, ['Quantity'], [qty(cart[it.id] ?? 0)], nums: {0});
     if (r == null || !mounted) return;
     final n = double.tryParse(r[0].replaceAll(',', '.')) ?? 0;
+    if (it.track && n > it.sellableStock + 0.000001) { snack(context, 'Only ${qty(it.sellableStock)} sellable stock available.'); return; }
     setState(() {
-      if (n <= 0) {
-        cart.remove(it.id);
-      } else {
-        cart[it.id] = r3(n);
-      }
+      if (n <= 0) { cart.remove(it.id); } else { cart[it.id] = r3(n); }
     });
   }
 
@@ -652,7 +723,7 @@ class _SellPageState extends State<SellPage> {
     final n = cart[it.id] ?? 0;
     if (n == 0) {
       return IconButton.filled(
-        onPressed: () => setState(() => cart[it.id] = 1),
+        onPressed: it.track && it.sellableStock <= 0 ? null : () => setState(() => cart[it.id] = it.track && it.sellableStock < 1 ? it.sellableStock : 1),
         icon: const Icon(Icons.add),
       );
     }
@@ -672,40 +743,37 @@ class _SellPageState extends State<SellPage> {
         child: SizedBox(width: 48, child: Text(qty(n), textAlign: TextAlign.center, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700))),
       ),
       IconButton.filled(
-        onPressed: () => setState(() => cart[it.id] = r3(n + 1)),
+        onPressed: it.track && n + 1 > it.sellableStock + 0.000001 ? null : () => setState(() => cart[it.id] = r3(n + 1)),
         icon: const Icon(Icons.add),
       ),
     ]);
   }
 
   Future<void> checkout() async {
-    final t = total;
-    final choice = await showModalBottomSheet<String>(
+    if (cart.isEmpty) return;
+    final config = await showModalBottomSheet<CheckoutConfig>(
       context: context,
+      isScrollControlled: true,
       backgroundColor: paper,
-      builder: (c) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(20),
-          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            const Text('Total', style: TextStyle(color: muted)),
-            Text(money(t), style: const TextStyle(fontSize: 34, fontWeight: FontWeight.w700)),
-            const SizedBox(height: 20),
-            FilledButton(style: bigBtn, onPressed: () => Navigator.pop(c, 'cash'), child: const Text('Paid')),
-            const SizedBox(height: 10),
-            OutlinedButton(style: bigOutline, onPressed: () => Navigator.pop(c, 'credit'), child: const Text('Add to customer credit')),
-          ]),
-        ),
-      ),
+      builder: (_) => CheckoutSheet(cart: Map<String, double>.from(cart)),
     );
-    if (choice == null || !mounted) return;
-    String? cid;
-    if (choice == 'credit') {
-      cid = await pickCustomer(context);
-      if (cid == null || !mounted) return;
+    if (config == null || !mounted) return;
+    try {
+      final sale = store.recordSale(
+        cart, config.customerId,
+        discount: config.discount,
+        paymentMethod: config.paymentMethod,
+        received: config.received,
+        note: config.note,
+      );
+      setState(() => cart.clear());
+      if (!mounted) return;
+      await showSaleReceipt(context, sale);
+    } on StateError catch (e) {
+      if (mounted) snack(context, e.message ?? 'Could not save this bill.');
+    } catch (_) {
+      if (mounted) snack(context, 'Bill could not be saved. Your cart is still available.');
     }
-    final warns = store.recordSale(cart, cid);
-    setState(() => cart.clear());
-    snack(context, 'Sale saved  ${money(t)}${warns.isEmpty ? '' : '. Stock was low for ${warns.join(', ')}. Please update stock.'}');
   }
 
   Future<void> scanSell() async {
@@ -717,6 +785,7 @@ class _SellPageState extends State<SellPage> {
           onCode: (code) {
             final it = store.itemByCode(code);
             if (it == null) return ScanResult('Unknown barcode $code. Attach it from Items, menu, Scan barcode.', false);
+            if (it.track && (cart[it.id] ?? 0) + 1 > it.sellableStock + 0.000001) return ScanResult('Not enough sellable stock for ${it.name}.', false);
             setState(() => cart[it.id] = r3((cart[it.id] ?? 0) + 1));
             return ScanResult('${it.name} added (${qty(cart[it.id]!)}).  Total ${money(total)}', true);
           },
@@ -751,7 +820,7 @@ class _SellPageState extends State<SellPage> {
           final sum = today.fold(0.0, (s, x) => s + x.amt);
           final profit = today.fold(0.0, (s, x) => s + x.profit);
           final fq = store.freq();
-          final list = store.items.where((i) => i.name.toLowerCase().contains(query.toLowerCase())).toList()
+          final list = store.items.where((i) => i.name.toLowerCase().contains(query.toLowerCase()) || (i.code.isNotEmpty && i.code.toLowerCase().contains(query.toLowerCase()))).toList()
             ..sort((a, b) {
               final c = (fq[b.id] ?? 0).compareTo(fq[a.id] ?? 0);
               return c != 0 ? c : a.name.toLowerCase().compareTo(b.name.toLowerCase());
@@ -777,7 +846,7 @@ class _SellPageState extends State<SellPage> {
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 20),
               child: Row(children: [
-                Expanded(child: TextField(onChanged: (v) => setState(() => query = v), decoration: deco('Search items', prefix: const Icon(Icons.search)))),
+                Expanded(child: TextField(onChanged: (v) => setState(() => query = v), decoration: deco('Search name or barcode', prefix: const Icon(Icons.search)))),
                 const SizedBox(width: 8),
                 IconButton.outlined(
                   onPressed: scanSell,
@@ -811,7 +880,7 @@ class _SellPageState extends State<SellPage> {
                             Expanded(
                               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                                 Text(it.name, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
-                                Text(it.track ? '${money(it.price)}  ${it.stockText}' : money(it.price),
+                                Text('${money(it.price)}${it.taxRate > 0 ? ' · GST ${qty(it.taxRate)}%' : ''}  ${it.track ? it.stockText : ''}',
                                     style: TextStyle(color: it.isLow ? warn : muted)),
                               ]),
                             ),
@@ -828,7 +897,7 @@ class _SellPageState extends State<SellPage> {
                 child: Row(children: [
                   IconButton(onPressed: () => setState(() => cart.clear()), icon: const Icon(Icons.close), tooltip: 'Clear'),
                   const SizedBox(width: 6),
-                  Expanded(child: FilledButton(style: bigBtn, onPressed: checkout, child: Text('Checkout  ${money(total)}'))),
+                  Expanded(child: FilledButton(style: bigBtn, onPressed: checkout, child: Text('Bill & pay  ${money(total)}'))),
                 ]),
               ),
           ]);
@@ -836,6 +905,264 @@ class _SellPageState extends State<SellPage> {
       ),
     );
   }
+}
+
+
+class CheckoutConfig {
+  final double discount, received;
+  final String paymentMethod, note;
+  final String? customerId;
+  const CheckoutConfig({required this.discount, required this.received, required this.paymentMethod, required this.customerId, required this.note});
+}
+
+class BillTotals {
+  final double subtotal, discount, tax, total;
+  const BillTotals(this.subtotal, this.discount, this.tax, this.total);
+}
+
+BillTotals calculateBillTotals(Map<String, double> cart, double discount) {
+  var subtotal = 0.0;
+  for (final e in cart.entries) {
+    final item = store.itemById(e.key);
+    if (item != null) subtotal += item.price * e.value;
+  }
+  subtotal = r2(subtotal);
+  final safeDiscount = discount.clamp(0, subtotal).toDouble();
+  var allocated = 0.0;
+  var tax = 0.0;
+  final entries = cart.entries.toList();
+  for (var index = 0; index < entries.length; index++) {
+    final e = entries[index];
+    final item = store.itemById(e.key);
+    if (item == null) continue;
+    final gross = r2(item.price * e.value);
+    final part = index == entries.length - 1 ? r2(safeDiscount - allocated) : (subtotal <= 0 ? 0 : r2(safeDiscount * gross / subtotal));
+    allocated = r2(allocated + part);
+    tax = r2(tax + r2((gross - part) * item.taxRate / 100));
+  }
+  return BillTotals(subtotal, safeDiscount, tax, r2(subtotal - safeDiscount + tax));
+}
+
+class CheckoutSheet extends StatefulWidget {
+  final Map<String, double> cart;
+  const CheckoutSheet({super.key, required this.cart});
+  @override
+  State<CheckoutSheet> createState() => _CheckoutSheetState();
+}
+
+class _CheckoutSheetState extends State<CheckoutSheet> {
+  final discountController = TextEditingController(text: '0');
+  final receivedController = TextEditingController();
+  final noteController = TextEditingController();
+  String discountMode = '₹';
+  String paymentMethod = 'cash';
+  String? customerId;
+  bool receivedTouched = false;
+
+  double get subtotal => calculateBillTotals(widget.cart, 0).subtotal;
+  double get discountInput => double.tryParse(discountController.text.trim().replaceAll(',', '.')) ?? 0;
+  double get discountAmount => discountMode == '%' ? subtotal * discountInput / 100 : discountInput;
+  BillTotals get totals => calculateBillTotals(widget.cart, discountAmount.clamp(0, subtotal).toDouble());
+
+  @override
+  void initState() {
+    super.initState();
+    receivedController.text = calculateBillTotals(widget.cart, 0).total.toStringAsFixed(2);
+  }
+
+  @override
+  void dispose() {
+    discountController.dispose();
+    receivedController.dispose();
+    noteController.dispose();
+    super.dispose();
+  }
+
+  Future<void> chooseCustomer() async {
+    final id = await pickCustomer(context);
+    if (id != null && mounted) setState(() => customerId = id);
+  }
+
+  void submit() {
+    if (discountController.text.trim().isNotEmpty && double.tryParse(discountController.text.trim().replaceAll(',', '.')) == null) { snack(context, 'Enter a valid discount.'); return; }
+    final rawDiscount = discountInput;
+    if (rawDiscount < 0 || (discountMode == '%' && rawDiscount > 100) || (discountMode == '₹' && rawDiscount > subtotal)) {
+      snack(context, discountMode == '%' ? 'Discount must be between 0 and 100%.' : 'Discount cannot exceed subtotal.');
+      return;
+    }
+    final total = totals.total;
+    final received = paymentMethod == 'credit' ? 0.0 : (double.tryParse(receivedController.text.trim().replaceAll(',', '.')) ?? -1);
+    if (received < 0) { snack(context, 'Enter a valid received amount.'); return; }
+    if (paymentMethod == 'upi' && received > total + 0.000001) { snack(context, 'UPI amount cannot exceed the bill total.'); return; }
+    final due = (total - received.clamp(0, total)).clamp(0, total).toDouble();
+    if (due > 0.004 && customerId == null) { snack(context, 'Select a customer to save the remaining balance as credit.'); return; }
+    Navigator.pop(context, CheckoutConfig(
+      discount: r2(discountAmount), received: received,
+      paymentMethod: paymentMethod, customerId: customerId, note: noteController.text.trim(),
+    ));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = totals;
+    final received = paymentMethod == 'credit' ? 0.0 : (double.tryParse(receivedController.text.trim().replaceAll(',', '.')) ?? 0.0);
+    final due = (t.total - received.clamp(0, t.total)).clamp(0, t.total).toDouble();
+    final change = paymentMethod == 'cash' ? (received - t.total).clamp(0, double.infinity).toDouble() : 0.0;
+    return SafeArea(
+      child: Padding(
+        padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+        child: SingleChildScrollView(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+              const Text('Checkout & payment', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
+              const SizedBox(height: 14),
+              Row(children: [
+                const Expanded(child: Text('Discount', style: TextStyle(fontWeight: FontWeight.w600))),
+                SizedBox(width: 100, child: TextField(controller: discountController, textAlign: TextAlign.end,
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  decoration: deco('0').copyWith(isDense: true),
+                  onChanged: (_) { setState(() { if (!receivedTouched) receivedController.text = totals.total.toStringAsFixed(2); }); })),
+                const SizedBox(width: 8),
+                DropdownButton<String>(value: discountMode, items: const [DropdownMenuItem(value: '₹', child: Text('₹')), DropdownMenuItem(value: '%', child: Text('%'))],
+                  onChanged: (v) { if (v != null) setState(() { discountMode = v; if (!receivedTouched) receivedController.text = totals.total.toStringAsFixed(2); }); }),
+              ]),
+              const SizedBox(height: 14),
+              const Text('Payment method', style: TextStyle(fontWeight: FontWeight.w600)),
+              const SizedBox(height: 8),
+              Wrap(spacing: 8, children: [
+                for (final m in const [('cash','Cash'),('upi','UPI'),('credit','Credit')])
+                  ChoiceChip(label: Text(m.$2), selected: paymentMethod == m.$1, onSelected: (_) => setState(() {
+                    paymentMethod = m.$1;
+                    if (paymentMethod != 'credit' && !receivedTouched) receivedController.text = totals.total.toStringAsFixed(2);
+                  })),
+              ]),
+              if (paymentMethod != 'credit') ...[
+                const SizedBox(height: 12),
+                TextField(controller: receivedController, keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  decoration: deco(paymentMethod == 'cash' ? 'Cash received' : 'UPI amount received'),
+                  onChanged: (_) => setState(() => receivedTouched = true)),
+              ] else ...[
+                const SizedBox(height: 8),
+                const Text('The full bill amount will be added to the selected customer’s credit.', style: TextStyle(color: muted)),
+              ],
+              const SizedBox(height: 10),
+              OutlinedButton.icon(onPressed: chooseCustomer, icon: const Icon(Icons.person_outline),
+                label: Text(customerId == null ? 'Select customer (required for any due)' : 'Customer: ${store.custName(customerId)}')),
+              const SizedBox(height: 10),
+              TextField(controller: noteController, decoration: deco('Bill note (optional)'), textCapitalization: TextCapitalization.sentences),
+              const Divider(height: 26),
+              _totalRow('Subtotal', money(t.subtotal)),
+              _totalRow('Discount', '-${money(t.discount)}'),
+              _totalRow('GST (product rates)', money(t.tax)),
+              const Divider(height: 18),
+              _totalRow('Bill total', money(t.total), strong: true),
+              _totalRow('Received', money(paymentMethod == 'credit' ? 0 : received.clamp(0, t.total).toDouble())),
+              if (due > 0.004) _totalRow('Customer due', money(due)),
+              if (change > 0.004) _totalRow('Change to return', money(change)),
+              const SizedBox(height: 14),
+              FilledButton(style: bigBtn, onPressed: submit, child: Text('Save bill · ${money(t.total)}')),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+Widget _totalRow(String label, String value, {bool strong = false}) => Padding(
+  padding: const EdgeInsets.symmetric(vertical: 3),
+  child: Row(children: [Expanded(child: Text(label, style: TextStyle(fontWeight: strong ? FontWeight.w700 : FontWeight.w400))),
+    Text(value, style: TextStyle(fontWeight: strong ? FontWeight.w800 : FontWeight.w500, fontSize: strong ? 19 : 14))]),
+);
+
+String saleReceiptText(Sale s) {
+  final bill = s.billNo.isEmpty ? s.id : s.billNo;
+  final rows = <String>[
+    'DUKAN · BILL RECEIPT', 'Bill: $bill', 'Date: ${DateTime.fromMillisecondsSinceEpoch(s.t).day}/${DateTime.fromMillisecondsSinceEpoch(s.t).month}/${DateTime.fromMillisecondsSinceEpoch(s.t).year} ${timeText(s.t)}',
+    if (store.custName(s.cid).isNotEmpty) 'Customer: ${store.custName(s.cid)}',
+    '--------------------------------',
+    for (final l in s.lines) '${l.name}  x${qty(l.q)}  ${money(l.amt)}',
+    '--------------------------------',
+    'Subtotal: ${money(s.subtotal)}', 'Discount: -${money(s.discount)}', 'GST: ${money(s.tax)}',
+    'TOTAL: ${money(s.amt)}', 'Paid via ${s.paymentMethod.toUpperCase()}: ${money(s.paidAmount)}',
+    if (s.dueAmount > 0.004) 'Due: ${money(s.dueAmount)}',
+    if (s.changeAmount > 0.004) 'Change: ${money(s.changeAmount)}',
+    if (s.note.isNotEmpty) 'Note: ${s.note}', 'Thank you for shopping!'
+  ];
+  return rows.join('\n');
+}
+
+Future<void> shareSaleReceipt(BuildContext context, Sale s) async {
+  try {
+    await Share.share(saleReceiptText(s), subject: 'Dukan bill ${s.billNo.isEmpty ? s.id : s.billNo}');
+  } catch (_) {
+    if (context.mounted) snack(context, 'Could not open the share sheet.');
+  }
+}
+
+Future<void> printSaleReceipt(BuildContext context, Sale s) async {
+  try {
+    final doc = pw.Document();
+    final widgets = <pw.Widget>[
+      pw.Center(child: pw.Text('DUKAN', style: pw.TextStyle(fontSize: 18, fontWeight: pw.FontWeight.bold))),
+      pw.Center(child: pw.Text('BILL RECEIPT')),
+      pw.SizedBox(height: 8),
+      pw.Text('Bill: ${s.billNo.isEmpty ? s.id : s.billNo}'),
+      pw.Text('Date: ${dateText(s.t)} ${timeText(s.t)}'),
+      if (store.custName(s.cid).isNotEmpty) pw.Text('Customer: ${store.custName(s.cid)}'),
+      pw.Divider(),
+      for (final l in s.lines) pw.Padding(padding: const pw.EdgeInsets.symmetric(vertical: 3), child: pw.Row(children: [
+        pw.Expanded(child: pw.Text('${l.name} x${qty(l.q)}')),
+        pw.Text('Rs ${l.amt.toStringAsFixed(2)}'),
+      ])),
+      pw.Divider(),
+      pw.Row(mainAxisAlignment: pw.MainAxisAlignment.spaceBetween, children: [pw.Text('Subtotal'), pw.Text('Rs ${s.subtotal.toStringAsFixed(2)}')]),
+      pw.Row(mainAxisAlignment: pw.MainAxisAlignment.spaceBetween, children: [pw.Text('Discount'), pw.Text('- Rs ${s.discount.toStringAsFixed(2)}')]),
+      pw.Row(mainAxisAlignment: pw.MainAxisAlignment.spaceBetween, children: [pw.Text('GST'), pw.Text('Rs ${s.tax.toStringAsFixed(2)}')]),
+      pw.SizedBox(height: 5),
+      pw.Row(mainAxisAlignment: pw.MainAxisAlignment.spaceBetween, children: [pw.Text('TOTAL', style: pw.TextStyle(fontWeight: pw.FontWeight.bold)), pw.Text('Rs ${s.amt.toStringAsFixed(2)}', style: pw.TextStyle(fontWeight: pw.FontWeight.bold))]),
+      pw.Text('Paid (${s.paymentMethod.toUpperCase()}): Rs ${s.paidAmount.toStringAsFixed(2)}'),
+      if (s.dueAmount > 0.004) pw.Text('Due: Rs ${s.dueAmount.toStringAsFixed(2)}'),
+      if (s.changeAmount > 0.004) pw.Text('Change: Rs ${s.changeAmount.toStringAsFixed(2)}'),
+      if (s.note.isNotEmpty) pw.Text('Note: ${s.note}'),
+      pw.SizedBox(height: 10), pw.Center(child: pw.Text('Thank you for shopping!')),
+    ];
+    doc.addPage(pw.MultiPage(pageFormat: PdfPageFormat.roll80, margin: const pw.EdgeInsets.all(12), build: (_) => widgets));
+    await Printing.layoutPdf(name: '${s.billNo.isEmpty ? 'dukan-bill' : s.billNo}.pdf', onLayout: (_) async => doc.save());
+  } catch (_) {
+    if (context.mounted) snack(context, 'Could not prepare the printable bill.');
+  }
+}
+
+Future<void> showSaleReceipt(BuildContext context, Sale s) async {
+  await showDialog<void>(context: context, builder: (dialogContext) => AlertDialog(
+    backgroundColor: paper,
+    title: Text('Bill ${s.billNo.isEmpty ? s.id : s.billNo}', style: const TextStyle(fontWeight: FontWeight.w700)),
+    content: SizedBox(width: double.maxFinite, child: SingleChildScrollView(child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+      Text('${dateText(s.t)} · ${timeText(s.t)}', style: const TextStyle(color: muted)),
+      if (store.custName(s.cid).isNotEmpty) Text('Customer: ${store.custName(s.cid)}'),
+      const Divider(height: 20),
+      for (final l in s.lines) Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: Row(children: [
+        Expanded(child: Text('${l.name}  × ${qty(l.q)}')),
+        Text(money(l.amt), style: const TextStyle(fontWeight: FontWeight.w600)),
+      ])),
+      const Divider(height: 20),
+      _totalRow('Subtotal', money(s.subtotal)),
+      _totalRow('Discount', '-${money(s.discount)}'),
+      _totalRow('GST', money(s.tax)),
+      _totalRow('Total', money(s.amt), strong: true),
+      _totalRow('Paid · ${s.paymentMethod.toUpperCase()}', money(s.paidAmount)),
+      if (s.dueAmount > 0.004) _totalRow('Due', money(s.dueAmount)),
+      if (s.changeAmount > 0.004) _totalRow('Change', money(s.changeAmount)),
+      if (s.note.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: Text('Note: ${s.note}')),
+    ]))),
+    actions: [
+      TextButton.icon(onPressed: () => shareSaleReceipt(dialogContext, s), icon: const Icon(Icons.share_outlined), label: const Text('Share')),
+      TextButton.icon(onPressed: () => printSaleReceipt(dialogContext, s), icon: const Icon(Icons.print_outlined), label: const Text('Print')),
+      TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Close')),
+    ],
+  ));
 }
 
 class TodaySalesPage extends StatelessWidget {
@@ -876,10 +1203,11 @@ class TodaySalesPage extends StatelessWidget {
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Text(s.summary, style: const TextStyle(fontWeight: FontWeight.w600)),
-                      Text('${timeText(s.t)}  ${s.cid != null ? 'Credit${cn.isEmpty ? '' : ' - $cn'}' : 'Paid'}', style: const TextStyle(color: muted)),
+                      Text('${timeText(s.t)}  ${s.dueAmount > 0.004 ? 'Due ${money(s.dueAmount)}${cn.isEmpty ? '' : ' · $cn'}' : 'Paid · ${s.paymentMethod.toUpperCase()}'}', style: const TextStyle(color: muted)),
                     ]),
                   ),
                   Text(money(s.amt), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+                  TextButton(onPressed: () => showSaleReceipt(context, s), child: const Text('Bill')),
                   if (s.canUndo)
                     TextButton(onPressed: () => undo(context, s), child: const Text('Undo', style: TextStyle(color: warn)))
                   else
@@ -1174,15 +1502,16 @@ class _ItemsPageState extends State<ItemsPage> {
     final r = await form(
       context,
       it == null ? 'New item' : 'Edit item',
-      ['Name', 'Selling price', 'Cost price (optional)', 'Stock (leave empty to not track)', 'Low stock alert at'],
+      ['Name', 'Selling price', 'Cost price (optional)', 'Stock (leave empty to not track)', 'Low stock alert at', 'GST rate % (0 if none)'],
       [
         it?.name ?? '',
         it == null ? '' : qty(it.price),
         (it == null || it.cost <= 0) ? '' : qty(it.cost),
         (it == null || !it.track) ? '' : qty(it.stock),
         it == null ? '3' : qty(it.low),
+        it == null ? '0' : qty(it.taxRate),
       ],
-      nums: {1, 2, 3, 4},
+      nums: {1, 2, 3, 4, 5},
     );
     if (r == null || r[0].isEmpty) return;
     double parseN(String s) => double.tryParse(s.replaceAll(',', '.')) ?? 0;
@@ -1195,8 +1524,10 @@ class _ItemsPageState extends State<ItemsPage> {
     final tracked = r[3].isNotEmpty;
     final stock = tracked ? parseN(r[3]) : 0.0;
     final low = r[4].isEmpty ? 3.0 : parseN(r[4]);
+    final taxRate = r[5].isEmpty ? 0.0 : parseN(r[5]);
+    if (taxRate < 0 || taxRate > 100) { if (mounted) snack(context, 'GST rate must be between 0 and 100%.'); return; }
     if (it == null) {
-      final created = Item(newId(), r[0], price, cost, stock, track: tracked, low: low);
+      final created = Item(newId(), r[0], price, cost, stock, track: tracked, low: low, taxRate: taxRate);
       created.priceHistory.add({'at': DateTime.now().millisecondsSinceEpoch, 'price': price, 'cost': cost});
       store.items.add(created);
     } else {
@@ -1210,6 +1541,7 @@ class _ItemsPageState extends State<ItemsPage> {
       it.track = tracked;
       it.stock = stock;
       it.low = low;
+      it.taxRate = taxRate;
     }
     store.save();
   }
@@ -1363,7 +1695,7 @@ class _ItemsPageState extends State<ItemsPage> {
                             Expanded(
                               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                                 Text(it.name, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
-                                Text('${money(it.price)}  ${it.stockText}', style: TextStyle(color: it.isLow ? warn : muted)),
+                                Text('${money(it.price)}  ${it.stockText}${it.taxRate > 0 ? '  · GST ${qty(it.taxRate)}%' : ''}', style: TextStyle(color: it.isLow ? warn : muted)),
                                 if (it.hasExpiredBatch) Text('Expired batch: ${qty(it.expiredBatchStock)} · excluded from sales', style: const TextStyle(color: warn, fontSize: 11, fontWeight: FontWeight.w600)),
                                 if (!it.hasExpiredBatch && it.hasNearExpiryBatch) const Text('Expiry approaching within 30 days', style: TextStyle(color: warn, fontSize: 11)),
                                 if (it.code.isNotEmpty) Text('Barcode ${it.code}', style: const TextStyle(color: muted, fontSize: 12)),
@@ -1409,11 +1741,12 @@ class _CatalogPageState extends State<CatalogPage> {
   final priceCtrls = <String, TextEditingController>{};
   final costCtrls = <String, TextEditingController>{};
   final stockCtrls = <String, TextEditingController>{};
+  final taxCtrls = <String, TextEditingController>{};
   String query = '';
 
   @override
   void dispose() {
-    for (final c in [...priceCtrls.values, ...costCtrls.values, ...stockCtrls.values]) {
+    for (final c in [...priceCtrls.values, ...costCtrls.values, ...stockCtrls.values, ...taxCtrls.values]) {
       c.dispose();
     }
     super.dispose();
@@ -1436,11 +1769,12 @@ class _CatalogPageState extends State<CatalogPage> {
         final cost = _number(costCtrls[name]?.text ?? '');
         final stockText = stockCtrls[name]?.text.trim() ?? '';
         final stock = _number(stockText);
-        if (cost < 0 || stock < 0) {
-          snack(context, 'Cost and stock cannot be negative.');
+        final tax = _number(taxCtrls[name]?.text ?? '');
+        if (cost < 0 || stock < 0 || tax < 0 || tax > 100) {
+          snack(context, 'Cost/stock cannot be negative and GST must be 0–100%.');
           return;
         }
-        store.items.add(Item(newId(), name, price, cost, stock, track: stockText.isNotEmpty));
+        store.items.add(Item(newId(), name, price, cost, stock, track: stockText.isNotEmpty, taxRate: tax));
         have.add(key);
         added++;
       }
@@ -1507,6 +1841,8 @@ class _CatalogPageState extends State<CatalogPage> {
               _field(_ctrl(costCtrls, name), 'Cost ₹'),
               const SizedBox(width: 7),
               _field(_ctrl(stockCtrls, name), 'Stock'),
+              const SizedBox(width: 7),
+              _field(_ctrl(taxCtrls, name), 'GST %'),
             ]),
           ]),
         ));
@@ -1614,9 +1950,10 @@ class ReportPage extends StatelessWidget {
           final today = store.todaySales;
           final sum = today.fold(0.0, (s, x) => s + x.amt);
           final profit = today.fold(0.0, (s, x) => s + x.profit);
-          final cashSales = today.where((x) => x.cid == null).fold(0.0, (s, x) => s + x.amt);
-          final creditSales = today.where((x) => x.cid != null).fold(0.0, (s, x) => s + x.amt);
-          final paid = store.ledger.where((e) => !e.credit && isToday(e.t)).fold(0.0, (s, e) => s + e.amt);
+          final cashSales = today.where((x) => x.paymentMethod == 'cash').fold(0.0, (s, x) => s + x.paidAmount);
+          final upiSales = today.where((x) => x.paymentMethod == 'upi').fold(0.0, (s, x) => s + x.paidAmount);
+          final creditSales = today.fold(0.0, (s, x) => s + x.dueAmount);
+          final paid = store.ledger.where((e) => !e.credit && e.sid == null && isToday(e.t)).fold(0.0, (s, e) => s + e.amt);
           final manualCredit = store.ledger.where((e) => e.credit && e.sid == null && isToday(e.t)).fold(0.0, (s, e) => s + e.amt);
           final month = store.sales.where((x) {
             final d = DateTime.fromMillisecondsSinceEpoch(x.t);
@@ -1651,7 +1988,9 @@ class ReportPage extends StatelessWidget {
             title('Today'),
             Row(children: [stat('Total sales', money(sum)), const SizedBox(width: 10), stat('Profit', money(profit))]),
             const SizedBox(height: 10),
-            Row(children: [stat('Cash received', money(cashSales + paid)), const SizedBox(width: 10), stat('Credit given', money(creditSales + manualCredit))]),
+            Row(children: [stat('Cash received', money(cashSales)), const SizedBox(width: 10), stat('UPI received', money(upiSales))]),
+             const SizedBox(height: 10),
+             Row(children: [stat('Credit due', money(creditSales + manualCredit)), const SizedBox(width: 10), stat('Khata payments', money(paid))]),
             const Padding(
               padding: EdgeInsets.only(top: 8),
               child: Text('Profit counts only items that have a cost price.', style: TextStyle(color: muted, fontSize: 12)),
