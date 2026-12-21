@@ -28,3 +28,9 @@
 - Unit: reminder message composition and amount/balance invariance.
 - Widget: reminder history rendering and duplicate reminder warning.
 - Device: authorized-phone validation that the WhatsApp/SMS share sheet opens and sending remains owner initiated.
+
+## CI action/runtime deprecation maintenance (P3-1.6; non-blocking)
+- Classification: maintenance follow-up, not a P3-1 Task 0 merge blocker. Run #25 passed all five Flutter tests with zero skipped, built and signed the APK, and matched the established signing-certificate SHA-256. The observed action/runtime deprecation notices did not cause functional failures.
+- Scope: deliberately migrate `actions/checkout@v4` to `actions/checkout@v5` and `actions/setup-java@v4` to `actions/setup-java@v5` when the target versions are suitable for the repository's runner/toolchain. Treat this as a reviewed workflow change, not a pre-merge quick fix.
+- Verification: run the full CI workflow after migration; verify the committed test inventory, all Flutter tests and zero skips, APK build, APK signing, and exact certificate SHA-256 match with the established baseline `45f9238293f836b2fc540fd101782f4d027e42978adc7fb4ec975a146dffbecd`. Record any action behavior or input changes and resolve regressions before considering the maintenance task complete.
+- Runtime notices such as Node.js 20 action-runtime deprecation and the Node `punycode` deprecation are platform/toolchain lifecycle notices; track them here rather than changing a passing Task 0 workflow immediately.
