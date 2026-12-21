@@ -9,6 +9,7 @@
 
 ## Test execution
 - Source tests live under app_src/test and are copied into the generated Flutter workspace.
+- CI removes only Flutter create's generated sample widget_test.dart because it targets a template app rather than Dukan; it does not remove committed app_src/test files.
 - CI runs flutter test before APK build/sign/release.
 - The current minimum test-file count is recorded in ci/min-test-files.txt.
 - CI blocks a count below that floor and blocks deletion of an existing test file relative to the base branch. Intentional test-file removals require a separately reviewed change to the floor and test policy.

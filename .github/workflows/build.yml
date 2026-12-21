@@ -31,6 +31,7 @@ jobs:
           cp app_src/*.dart app/lib/
           cp app_src/pubspec.yaml app/pubspec.yaml
           mkdir -p app/test
+          rm -f app/test/widget_test.dart
           cp -R app_src/test/. app/test/
           sed -i 's/android:label="[^"]*"/android:label="Dukan"/' app/android/app/src/main/AndroidManifest.xml
           sed -i 's#<application#<uses-permission android:name="android.permission.RECORD_AUDIO"/><uses-permission android:name="android.permission.INTERNET"/><application#' app/android/app/src/main/AndroidManifest.xml
