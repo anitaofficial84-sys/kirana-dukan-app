@@ -416,7 +416,12 @@ Future<List<String>?> form(BuildContext ctx, String title, List<String> labels, 
                 autofocus: i == 0,
                 textCapitalization: nums.contains(i) ? TextCapitalization.none : TextCapitalization.words,
                 keyboardType: nums.contains(i) ? const TextInputType.numberWithOptions(decimal: true) : TextInputType.text,
-                decoration: deco(labels[i]),
+                decoration: deco(labels[i]).copyWith(
+                  suffixIcon: nums.contains(i) ? IconButton(
+                    tooltip: 'Choose with number wheel', icon: const Icon(Icons.unfold_more),
+                    onPressed: () => showNumberWheel(c, cs[i], labels[i]),
+                  ) : null,
+                ),
               ),
             ),
         ]),
@@ -427,6 +432,42 @@ Future<List<String>?> form(BuildContext ctx, String title, List<String> labels, 
       ],
     ),
   );
+}
+
+Future<void> showNumberWheel(BuildContext context, TextEditingController controller, String label) async {
+  final current = double.tryParse(controller.text.trim().replaceAll(',', '.')) ?? 0;
+  final start = current.round().clamp(0, 1000000).toInt();
+  final picked = await showModalBottomSheet<int>(
+    context: context, backgroundColor: paper, isScrollControlled: true,
+    builder: (sheetContext) {
+      var selected = start;
+      return SafeArea(child: SizedBox(height: 330, child: StatefulBuilder(
+        builder: (context, setSheetState) => Column(children: [
+          Padding(padding: const EdgeInsets.fromLTRB(20, 16, 12, 8), child: Row(children: [
+            Expanded(child: Text(label, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700))),
+            TextButton(onPressed: () => Navigator.pop(sheetContext), child: const Text('Cancel')),
+            FilledButton(onPressed: () => Navigator.pop(sheetContext, selected), child: const Text('Use value')),
+          ])),
+          const Divider(height: 1),
+          Expanded(child: ListWheelScrollView.useDelegate(
+            controller: FixedExtentScrollController(initialItem: start), itemExtent: 58,
+            perspective: 0.003, diameterRatio: 1.8, physics: const FixedExtentScrollPhysics(),
+            onSelectedItemChanged: (value) => setSheetState(() => selected = value),
+            childDelegate: ListWheelChildBuilderDelegate(childCount: 1000001, builder: (context, index) => Center(
+              child: Text(index.toString(), style: TextStyle(fontSize: index == selected ? 30 : 22,
+                fontWeight: index == selected ? FontWeight.w700 : FontWeight.w400,
+                color: index == selected ? ink : muted.withOpacity(0.55))),
+            )),
+          )),
+          const Padding(padding: EdgeInsets.only(bottom: 12), child: Text('Scroll to choose a number', style: TextStyle(color: muted))),
+        ]),
+      )));
+    },
+  );
+  if (picked != null) {
+    controller.text = picked.toString();
+    controller.selection = TextSelection.collapsed(offset: controller.text.length);
+  }
 }
 
 Future<bool> confirm(BuildContext ctx, String title, String body, {String ok = 'Delete'}) async {
@@ -1299,6 +1340,12 @@ class _CatalogPageState extends State<CatalogPage> {
           decoration: deco(label).copyWith(
             isDense: true,
             contentPadding: const EdgeInsets.symmetric(horizontal: 6, vertical: 11),
+            suffixIcon: IconButton(
+              tooltip: 'Choose with number wheel', padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(minWidth: 30, minHeight: 36),
+              icon: const Icon(Icons.unfold_more, size: 19),
+              onPressed: () => showNumberWheel(context, controller, label),
+            ),
           ),
         ),
       );
