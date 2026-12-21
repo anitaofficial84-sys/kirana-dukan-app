@@ -75,9 +75,12 @@ class Item {
   double price, cost, stock, low;
   bool track;
   String code;
-  Item(this.id, this.name, this.price, this.cost, this.stock, {this.track = true, this.low = 3, this.code = ''});
+  List<Map<String, dynamic>> priceHistory;
+  Item(this.id, this.name, this.price, this.cost, this.stock,
+      {this.track = true, this.low = 3, this.code = '', List<Map<String, dynamic>>? priceHistory})
+      : priceHistory = priceHistory ?? [];
   Map<String, dynamic> toJson() =>
-      {'id': id, 'name': name, 'price': price, 'cost': cost, 'stock': stock, 'track': track, 'low': low, 'code': code};
+      {'id': id, 'name': name, 'price': price, 'cost': cost, 'stock': stock, 'track': track, 'low': low, 'code': code, 'priceHistory': priceHistory};
   factory Item.fromJson(Map<String, dynamic> j) {
     final stock = ((j['stock'] as num?) ?? 0).toDouble();
     return Item(
@@ -89,6 +92,10 @@ class Item {
       track: (j['track'] as bool?) ?? stock > 0,
       low: ((j['low'] as num?) ?? 3).toDouble(),
       code: (j['code'] as String?) ?? '',
+      priceHistory: ((j['priceHistory'] as List?) ?? [])
+          .whereType<Map>()
+          .map((entry) => Map<String, dynamic>.from(entry))
+          .toList(),
     );
   }
   bool get isLow => track && stock <= low;
@@ -1151,8 +1158,14 @@ class _ItemsPageState extends State<ItemsPage> {
     final stock = tracked ? parseN(r[3]) : 0.0;
     final low = r[4].isEmpty ? 3.0 : parseN(r[4]);
     if (it == null) {
-      store.items.add(Item(newId(), r[0], price, cost, stock, track: tracked, low: low));
+      final created = Item(newId(), r[0], price, cost, stock, track: tracked, low: low);
+      created.priceHistory.add({'at': DateTime.now().millisecondsSinceEpoch, 'price': price, 'cost': cost});
+      store.items.add(created);
     } else {
+      if (it.price != price || it.cost != cost) {
+        it.priceHistory.add({'at': DateTime.now().millisecondsSinceEpoch, 'price': price, 'cost': cost});
+        if (it.priceHistory.length > 50) it.priceHistory.removeAt(0);
+      }
       it.name = r[0];
       it.price = price;
       it.cost = cost;
@@ -1161,6 +1174,40 @@ class _ItemsPageState extends State<ItemsPage> {
       it.low = low;
     }
     store.save();
+  }
+
+  Future<void> showPriceHistory(Item it) async {
+    final history = [...it.priceHistory]..sort((a, b) =>
+        ((b['at'] as num?) ?? 0).compareTo((a['at'] as num?) ?? 0));
+    await showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('Price history · ${it.name}'),
+        content: SizedBox(
+          width: double.maxFinite,
+          child: history.isEmpty
+              ? const Text('No price changes recorded yet.')
+              : ListView.separated(
+                  shrinkWrap: true,
+                  itemCount: history.length,
+                  separatorBuilder: (_, __) => const Divider(height: 12),
+                  itemBuilder: (_, index) {
+                    final entry = history[index];
+                    final at = ((entry['at'] as num?) ?? 0).toInt();
+                    final price = ((entry['price'] as num?) ?? 0).toDouble();
+                    final cost = ((entry['cost'] as num?) ?? 0).toDouble();
+                    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(dateText(at), style: const TextStyle(color: muted, fontSize: 12)),
+                      const SizedBox(height: 3),
+                      Text('Sell ${money(price)}  ·  Cost ${money(cost)}',
+                          style: const TextStyle(fontWeight: FontWeight.w600)),
+                    ]);
+                  },
+                ),
+        ),
+        actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Close'))],
+      ),
+    );
   }
 
   Future<void> attachCode(Item it) async {
@@ -1258,11 +1305,13 @@ class _ItemsPageState extends State<ItemsPage> {
                                 if (v == 'stock') restock(it);
                                 if (v == 'del') remove(it);
                                 if (v == 'scan') attachCode(it);
+                                if (v == 'history') showPriceHistory(it);
                               },
                               itemBuilder: (_) => [
                                 const PopupMenuItem(value: 'stock', child: Text('Add stock')),
                                 PopupMenuItem(value: 'scan', child: Text(it.code.isEmpty ? 'Scan barcode' : 'Change barcode')),
                                 const PopupMenuItem(value: 'edit', child: Text('Edit')),
+                                const PopupMenuItem(value: 'history', child: Text('Price history')),
                                 const PopupMenuItem(value: 'del', child: Text('Delete')),
                               ],
                             ),
