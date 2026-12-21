@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'phase2.dart';
+import 'phase3.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'catalog.dart';
@@ -96,9 +97,11 @@ class Item {
 
 class Cust {
   String id, name, phone;
-  Cust(this.id, this.name, this.phone);
-  Map<String, dynamic> toJson() => {'id': id, 'name': name, 'phone': phone};
-  factory Cust.fromJson(Map<String, dynamic> j) => Cust(j['id'] as String, j['name'] as String, (j['phone'] as String?) ?? '');
+  int remindedAt;
+  Cust(this.id, this.name, this.phone, {this.remindedAt = 0});
+  Map<String, dynamic> toJson() => {'id': id, 'name': name, 'phone': phone, 'remindedAt': remindedAt};
+  factory Cust.fromJson(Map<String, dynamic> j) =>
+      Cust(j['id'] as String, j['name'] as String, (j['phone'] as String?) ?? '', remindedAt: ((j['remindedAt'] as num?) ?? 0).toInt());
 }
 
 class Entry {
@@ -902,6 +905,20 @@ class KhataPage extends StatelessWidget {
                 ]),
               ),
             ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+              child: Row(children: [
+                Expanded(
+                  child: OutlinedButton(
+                    style: bigOutline,
+                    onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const RemindPage())),
+                    child: const Text('Reminders'),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(child: OutlinedButton(style: bigOutline, onPressed: () => matchUpi(context), child: const Text('Match UPI'))),
+              ]),
+            ),
             Expanded(
               child: list.isEmpty
                   ? const Empty('No customers yet', 'Add a customer to start tracking credit.')
@@ -1021,6 +1038,14 @@ class CustPage extends StatelessWidget {
               const SizedBox(width: 10),
               Expanded(child: FilledButton(style: bigBtn, onPressed: () => entry(context, false), child: const Text('Received'))),
             ]),
+            if (bal > 0.004 && cu.phone.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              Row(children: [
+                Expanded(child: OutlinedButton(style: bigOutline, onPressed: () => sendReminder(context, cu), child: const Text('WhatsApp reminder'))),
+                const SizedBox(width: 10),
+                OutlinedButton(style: bigOutline, onPressed: () => sendReminder(context, cu, sms: true), child: const Text('SMS')),
+              ]),
+            ],
             const SizedBox(height: 24),
             const Text('History', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
             const SizedBox(height: 8),
