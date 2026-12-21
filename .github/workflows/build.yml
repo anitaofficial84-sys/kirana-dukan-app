@@ -29,6 +29,8 @@ jobs:
           cp app_src/pubspec.yaml app/pubspec.yaml
           rm -rf app/test
           sed -i 's/android:label="[^"]*"/android:label="Dukan"/' app/android/app/src/main/AndroidManifest.xml
+          sed -i 's#<application#<uses-permission android:name="android.permission.RECORD_AUDIO"/><uses-permission android:name="android.permission.INTERNET"/><application#' app/android/app/src/main/AndroidManifest.xml
+          sed -i 's#<queries>#<queries><intent><action android:name="android.speech.RecognitionService"/></intent>#' app/android/app/src/main/AndroidManifest.xml
       - name: Build APK
         working-directory: app
         run: |
