@@ -180,8 +180,7 @@ class _PaySheetState extends State<PaySheet> {
     final id = sel;
     if (a <= 0 || id == null) return;
     final c = store.custs.firstWhere((x) => x.id == id);
-    store.addEntry(id, false, a, 'UPI');
-    Navigator.pop(context, 'Added ${money(a)} payment to ${c.name}\'s khata');
+    try{store.addEntry(id,false,a,'UPI',paymentMethod:'upi');Navigator.pop(context,'Added ${money(a)} UPI payment to ${c.name}\'s khata');}on StateError catch(e){snack(context,e.message??'Payment could not be matched.');}
   }
 
   @override

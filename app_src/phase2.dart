@@ -453,9 +453,8 @@ class _VoiceSheetState extends State<VoiceSheet> {
                 FilledButton(
                   style: bigBtn,
                   onPressed: () {
-                    final warns = store.recordSale(lineMap, cust.id);
-                    final w = warns.isEmpty ? '' : '. Stock was low for ${warns.join(', ')}.';
-                    Navigator.pop(context, VoiceOrder(lineMap, true, 'Saved ${money(total)} to ${cust.name}\'s khata$w'));
+                    store.recordSale(lineMap, cust.id);
+                    Navigator.pop(context, VoiceOrder(lineMap, true, 'Saved ${money(total)} to ${cust.name}\'s khata'));
                   },
                   child: Text('Save as udhaar for ${cust.name}'),
                 ),
