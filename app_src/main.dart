@@ -7,12 +7,15 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'catalog.dart';
 import 'emoji.dart';
 
-const ink = Color(0xFF111111);
+const ink = Color(0xFF172033);
 const paper = Color(0xFFFFFFFF);
-const mist = Color(0xFFF4F4F2);
-const line = Color(0xFFE6E6E2);
-const muted = Color(0xFF7A7A72);
-const warn = Color(0xFFB3261E);
+const mist = Color(0xFFEEF2FB);
+const line = Color(0xFFE3E7EF);
+const muted = Color(0xFF6B7385);
+const warn = Color(0xFFD92D20);
+const brand = Color(0xFF1F4FD8);
+const goodC = Color(0xFF12843F);
+const soft = Color(0xFFF3F5F9);
 
 double r2(double v) => (v * 100).round() / 100;
 double r3(double v) => (v * 1000).round() / 1000;
@@ -486,18 +489,18 @@ class DukanApp extends StatelessWidget {
       theme: ThemeData(
         useMaterial3: true,
         colorScheme: const ColorScheme.light(
-          primary: ink,
+          primary: brand,
           onPrimary: paper,
-          secondary: ink,
+          secondary: brand,
           onSecondary: paper,
           surface: paper,
           onSurface: ink,
           outline: line,
           error: warn,
         ),
-        scaffoldBackgroundColor: paper,
-        appBarTheme: const AppBarTheme(backgroundColor: paper, foregroundColor: ink, elevation: 0, scrolledUnderElevation: 0, centerTitle: false),
-        navigationBarTheme: const NavigationBarThemeData(backgroundColor: paper, indicatorColor: mist, elevation: 0),
+        scaffoldBackgroundColor: soft,
+        appBarTheme: const AppBarTheme(backgroundColor: soft, foregroundColor: ink, elevation: 0, scrolledUnderElevation: 0, centerTitle: false),
+        navigationBarTheme: NavigationBarThemeData(backgroundColor: paper, indicatorColor: const Color(0xFFD9E3FF), elevation: 8, height: 72, labelTextStyle: WidgetStateProperty.all(const TextStyle(fontSize: 13, fontWeight: FontWeight.w600))),
       ),
       home: const Home(),
     );
@@ -520,10 +523,10 @@ class _HomeState extends State<Home> {
         selectedIndex: tab,
         onDestinationSelected: (v) => setState(() => tab = v),
         destinations: const [
-          NavigationDestination(icon: Icon(Icons.shopping_bag_outlined), selectedIcon: Icon(Icons.shopping_bag), label: 'Sell'),
-          NavigationDestination(icon: Icon(Icons.menu_book_outlined), selectedIcon: Icon(Icons.menu_book), label: 'Credit'),
-          NavigationDestination(icon: Icon(Icons.inventory_2_outlined), selectedIcon: Icon(Icons.inventory_2), label: 'Items'),
-          NavigationDestination(icon: Icon(Icons.bar_chart_outlined), selectedIcon: Icon(Icons.bar_chart), label: 'Report'),
+          NavigationDestination(icon: Icon(Icons.shopping_bag_outlined), selectedIcon: Icon(Icons.shopping_bag), label: 'Bikri'),
+          NavigationDestination(icon: Icon(Icons.menu_book_outlined), selectedIcon: Icon(Icons.menu_book), label: 'Khata'),
+          NavigationDestination(icon: Icon(Icons.inventory_2_outlined), selectedIcon: Icon(Icons.inventory_2), label: 'Stock'),
+          NavigationDestination(icon: Icon(Icons.bar_chart_outlined), selectedIcon: Icon(Icons.bar_chart), label: 'Hisaab'),
         ],
       ),
     );
@@ -565,9 +568,10 @@ class _SellPageState extends State<SellPage> {
   Widget stepper(Item it) {
     final n = cart[it.id] ?? 0;
     if (n == 0) {
-      return IconButton.filled(
+      return OutlinedButton(
         onPressed: () => setState(() => cart[it.id] = 1),
-        icon: const Icon(Icons.add),
+        style: OutlinedButton.styleFrom(foregroundColor: brand, side: const BorderSide(color: brand, width: 1.5), minimumSize: const Size(84, 44), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)), textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+        child: const Text('+ ADD'),
       );
     }
     return Row(mainAxisSize: MainAxisSize.min, children: [
@@ -592,9 +596,9 @@ class _SellPageState extends State<SellPage> {
     ]);
   }
 
-  Future<void> checkout() async {
+  Future<void> checkout([String? pre]) async {
     final t = total;
-    final choice = await showModalBottomSheet<String>(
+    final choice = pre ?? await showModalBottomSheet<String>(
       context: context,
       backgroundColor: paper,
       builder: (c) => SafeArea(
@@ -606,7 +610,7 @@ class _SellPageState extends State<SellPage> {
             const SizedBox(height: 20),
             FilledButton(style: bigBtn, onPressed: () => Navigator.pop(c, 'cash'), child: const Text('Paid')),
             const SizedBox(height: 10),
-            OutlinedButton(style: bigOutline, onPressed: () => Navigator.pop(c, 'credit'), child: const Text('Add to customer credit')),
+            OutlinedButton(style: bigOutline, onPressed: () => Navigator.pop(c, 'credit'), child: const Text('Udhaar (customer ke khate mein)')),
           ]),
         ),
       ),
@@ -673,25 +677,28 @@ class _SellPageState extends State<SellPage> {
           return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             InkWell(
               onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const TodaySalesPage())),
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
+              child: Container(
+                width: double.infinity,
+                color: brand,
+                padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
                 child: Row(children: [
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      const Text('Today', style: TextStyle(color: muted)),
-                      Text(money(sum), style: const TextStyle(fontSize: 38, fontWeight: FontWeight.w700)),
-                      Text('${today.length} sales${profit > 0 ? '  Profit ${money(profit)}' : ''}', style: const TextStyle(color: muted)),
+                      const Text('Aaj ki bikri', style: TextStyle(color: Colors.white70)),
+                      Text(money(sum), style: const TextStyle(fontSize: 38, fontWeight: FontWeight.w800, color: Colors.white)),
+                      Text('${today.length} bill${profit > 0 ? '  |  Munafa ${money(profit)}' : ''}', style: const TextStyle(color: Colors.white70)),
                     ]),
                   ),
-                  const Icon(Icons.chevron_right, color: muted),
+                  const Icon(Icons.chevron_right, color: Colors.white70),
                 ]),
               ),
             ),
+            const SizedBox(height: 10),
             const LowBanner(),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 20),
               child: Row(children: [
-                Expanded(child: TextField(onChanged: (v) => setState(() => query = v), decoration: deco('Search items', prefix: const Icon(Icons.search)))),
+                Expanded(child: TextField(onChanged: (v) => setState(() => query = v), decoration: deco('Item dhundo', prefix: const Icon(Icons.search)))),
                 const SizedBox(width: 8),
                 IconButton.outlined(
                   onPressed: scanSell,
@@ -717,32 +724,37 @@ class _SellPageState extends State<SellPage> {
                       separatorBuilder: (_, __) => const Divider(height: 1, color: line, indent: 20, endIndent: 20),
                       itemBuilder: (_, k) {
                         final it = list[k];
-                        return Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-                          child: Row(children: [
-                            AnimEmoji(it.name),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                                Text(it.name, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
-                                Text(it.track ? '${money(it.price)}  ${it.stockText}' : money(it.price),
-                                    style: TextStyle(color: it.isLow ? warn : muted)),
-                              ]),
-                            ),
-                            stepper(it),
-                          ]),
+                        return InkWell(
+                          onTap: (cart[it.id] ?? 0) == 0 ? () => setState(() => cart[it.id] = 1) : null,
+                          child: Container(
+                            color: paper,
+                            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+                            child: Row(children: [
+                              AnimEmoji(it.name),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                  Text(it.name, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+                                  Text(it.track ? '${money(it.price)}  ${it.stockText}' : money(it.price),
+                                      style: TextStyle(color: it.isLow ? warn : muted, fontWeight: FontWeight.w600)),
+                                ]),
+                              ),
+                              stepper(it),
+                            ]),
+                          ),
                         );
                       },
                     ),
             ),
             if (cart.isNotEmpty)
               Container(
-                padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
+                padding: const EdgeInsets.fromLTRB(8, 10, 12, 10),
                 decoration: const BoxDecoration(color: paper, border: Border(top: BorderSide(color: line))),
                 child: Row(children: [
-                  IconButton(onPressed: () => setState(() => cart.clear()), icon: const Icon(Icons.close), tooltip: 'Clear'),
-                  const SizedBox(width: 6),
-                  Expanded(child: FilledButton(style: bigBtn, onPressed: checkout, child: Text('Checkout  ${money(total)}'))),
+                  IconButton(onPressed: () => setState(() => cart.clear()), icon: const Icon(Icons.close), tooltip: 'Cart khali karo'),
+                  Expanded(child: FilledButton(style: FilledButton.styleFrom(backgroundColor: goodC, minimumSize: const Size.fromHeight(54), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)), textStyle: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)), onPressed: () => checkout('cash'), child: Text('Paid  ${money(total)}'))),
+                  const SizedBox(width: 8),
+                  Expanded(child: FilledButton(style: FilledButton.styleFrom(backgroundColor: warn, minimumSize: const Size.fromHeight(54), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)), textStyle: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)), onPressed: () => checkout('credit'), child: const Text('Udhaar'))),
                 ]),
               ),
           ]);
@@ -891,17 +903,17 @@ class KhataPage extends StatelessWidget {
         builder: (context, _) {
           final list = [...store.custs]..sort((a, b) => store.balance(b.id).compareTo(store.balance(a.id)));
           return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            header('Credit', trailing: FilledButton.icon(onPressed: () => add(context), icon: const Icon(Icons.add, size: 18), label: const Text('Customer'))),
+            header('Khata', trailing: FilledButton.icon(onPressed: () => add(context), icon: const Icon(Icons.add, size: 18), label: const Text('Customer'))),
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
               child: Container(
                 width: double.infinity,
                 padding: const EdgeInsets.all(20),
-                decoration: BoxDecoration(color: mist, borderRadius: BorderRadius.circular(20)),
+                decoration: BoxDecoration(color: paper, borderRadius: BorderRadius.circular(16), border: Border.all(color: line)),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  const Text('To collect', style: TextStyle(color: muted)),
+                  const Text('Aapko milega', style: TextStyle(color: muted)),
                   const SizedBox(height: 4),
-                  Text(money(store.totalDue), style: const TextStyle(fontSize: 34, fontWeight: FontWeight.w700)),
+                  Text(money(store.totalDue), style: TextStyle(fontSize: 34, fontWeight: FontWeight.w800, color: store.totalDue > 0 ? warn : ink)),
                 ]),
               ),
             ),
@@ -930,16 +942,19 @@ class KhataPage extends StatelessWidget {
                         final b = store.balance(c.id);
                         return InkWell(
                           onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => CustPage(c.id))),
-                          child: Padding(
+                          child: Container(
+                            color: paper,
                             padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
                             child: Row(children: [
+                              CircleAvatar(radius: 22, backgroundColor: mist, child: Text(c.name.trim().isEmpty ? '?' : c.name.trim()[0].toUpperCase(), style: const TextStyle(fontWeight: FontWeight.w800, color: brand, fontSize: 18))),
+                              const SizedBox(width: 12),
                               Expanded(
                                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                                   Text(c.name, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
                                   if (c.phone.isNotEmpty) Text(c.phone, style: const TextStyle(color: muted)),
                                 ]),
                               ),
-                              Text(money(b), style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: b > 0 ? warn : ink)),
+                              Text(money(b), style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: b > 0 ? warn : (b < 0 ? goodC : muted))),
                               const Icon(Icons.chevron_right, color: muted),
                             ]),
                           ),
@@ -1176,7 +1191,7 @@ class _ItemsPageState extends State<ItemsPage> {
           final list = store.items.where((i) => q.isEmpty || i.name.toLowerCase().contains(q)).toList()
             ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
           return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            header('Items', trailing: FilledButton.icon(onPressed: () => edit(null), icon: const Icon(Icons.add, size: 18), label: const Text('Item'))),
+            header('Stock', trailing: FilledButton.icon(onPressed: () => edit(null), icon: const Icon(Icons.add, size: 18), label: const Text('Item'))),
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
               child: OutlinedButton.icon(
@@ -1189,7 +1204,7 @@ class _ItemsPageState extends State<ItemsPage> {
             if (store.items.length > 8)
               Padding(
                 padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
-                child: TextField(onChanged: (v) => setState(() => query = v), decoration: deco('Search items', prefix: const Icon(Icons.search))),
+                child: TextField(onChanged: (v) => setState(() => query = v), decoration: deco('Item dhundo', prefix: const Icon(Icons.search))),
               ),
             Expanded(
               child: list.isEmpty
