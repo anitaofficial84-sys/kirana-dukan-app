@@ -92,6 +92,31 @@ body{padding-bottom:280px}
 .hero .stat div{background:rgba(255,255,255,.15);border-radius:12px;padding:10px;color:var(--ht)}
 .cbtn{display:block;text-align:center;padding:12px;border:1px solid var(--ac);color:var(--ac);border-radius:10px;font-weight:600;text-decoration:none;background:var(--cd)}
 details.cd summary{cursor:pointer;min-height:24px}
+
+:root{--bg:#f3f5f9;--cd:#fff;--tx:#172033;--mu:#6b7385;--ac:#1f4fd8;--at:#fff;--bd:#e3e7ef;--rd:#d92d20;--gr:#12843f;--sf:#1f4fd8}
+@media(prefers-color-scheme:dark){:root{--bg:#10131a;--cd:#1a1f2b;--tx:#eef1f8;--mu:#98a1b5;--ac:#7aa2ff;--at:#0a1633;--bd:#2c3345;--rd:#ff7b70;--gr:#4cd68a;--sf:#7aa2ff}}
+.cd{box-shadow:none;border-radius:14px}
+.hd{background:var(--ac);color:var(--at);border-radius:0;padding-bottom:14px;margin-bottom:12px}
+.ht{background:rgba(0,0,0,.14);border-radius:12px}
+nav{left:0;right:0;bottom:0;border-radius:0;border:0;border-top:1px solid var(--bd);box-shadow:none;padding:6px 6px calc(6px + env(safe-area-inset-bottom,0px));background:var(--cd)}
+#cb{left:0;right:0;bottom:calc(70px + env(safe-area-inset-bottom,0px));border-radius:16px 16px 0 0;border:0;border-top:1px solid var(--bd)}
+.pay,.ud{color:#fff;border-radius:12px}.pay{background:#12843f}.ud{background:#d92d20}
+.pri{box-shadow:none;border-radius:12px}
+.av{border-radius:50%}
+.pr{color:var(--tx);font-weight:700}
+#il{display:block;margin-top:6px}
+.it .add{display:flex;align-items:center;justify-content:center;background:transparent;color:var(--ac);border:1.5px solid var(--ac);border-radius:10px;font-weight:700;padding:0 16px;min-height:44px;min-width:84px}
+.hero{background:var(--ac);color:var(--at)}
+.hero .stat div{background:rgba(0,0,0,.14)}
+.hero .gr{color:#c8ffe0}.hero .rd{color:#ffd9d3}
+@media(prefers-color-scheme:dark){.hero .gr{color:#075c2c}.hero .rd{color:#9c1d12}}
+.hint{background:color-mix(in srgb,var(--ac) 10%,var(--cd));border:1px solid color-mix(in srgb,var(--ac) 35%,var(--bd))}
+.ok{border-color:var(--gr)}
+details.cd{padding:0;background:transparent;border:0}
+details.cd summary{list-style:none;background:var(--ac);color:var(--at);text-align:center;padding:14px;border-radius:12px;font-size:17px;min-height:48px}
+details.cd summary::-webkit-details-marker{display:none}
+details.cd[open] summary{margin-bottom:10px}
+details.cd>*:not(summary){background:var(--cd)}
 </style></head><body>
 <div class=hd><div><h1>&#127978; Meri Dukan</h1><small id=dt></small></div><div class=ht><small>Aaj ki bikri</small><b id=hs></b></div></div><div id=v></div>
 <div id=cb></div>
@@ -132,14 +157,13 @@ var o=['Sab'].concat(CAT.map(function(g){return g[0]}).filter(function(c){return
 if(o.length<3)return '';
 return '<div class=chips>'+o.map(function(c){return '<button class="chip'+((c=='Sab'?ct==='':ct===c)?' on':'')+'" data-c="'+E(c)+'" onclick=sct(this.dataset.c)>'+E(c)+'</button>'}).join('')+'</div>'}
 function sct(c){ct=c=='Sab'?'':c;render()}
-function av(n){var h=0,s=String(n||'?').trim()||'?';for(var k=0;k<s.length;k++)h=(h*31+s.charCodeAt(k))%360;return '<div class=av style="background:linear-gradient(135deg,hsl('+h+' 65% 50%),hsl('+((h+40)%360)+' 70% 38%))">'+E(s.charAt(0).toUpperCase())+'</div>'}
+function av(n){var h=0,s=String(n||'?').trim()||'?';for(var k=0;k<s.length;k++)h=(h*31+s.charCodeAt(k))%360;return '<div class=av style="background:hsl('+h+' 70% 91%);color:hsl('+h+' 55% 30%)">'+E(s.charAt(0).toUpperCase())+'</div>'}
 function rowsHtml(){
 var c=cnt(),q=qv.trim().toLowerCase();
 var l=D.items.filter(function(i){return (!q||i.name.toLowerCase().indexOf(q)>=0)&&(!ct||icat(i)===ct)}).sort(function(a,b){return ((c[b.id]||0)+(c[b.name]||0))-((c[a.id]||0)+(c[a.name]||0))||a.name.localeCompare(b.name)});
 if(!l.length)return `<p class=mu>Koi item nahi mila.</p>`;
 return l.map(function(i){var n=cart[i.id]||0,t=trk(i),low=t&&i.qty<=i.min;
-var bd=t?`<span class='bd2${low?' lw':''}'>${low?'kam: ':'bacha: '}${i.qty}</span>`:'';
-return `<div class='pc${n?' in':''}'${n?'':` data-i=${i.id} onclick=cp(this.dataset.i)`}><div class=pt>${av(i.name)}${bd}</div><b class=pn>${E(i.name)}</b><span class=pp>${rs(i.rate)}</span>${n?`<span class=stp><button class=sm data-i=${i.id} onclick=cm(this.dataset.i)>-</button><b data-i=${i.id} onclick=cq2(this.dataset.i)>${n}</b><button class='sm pl' data-i=${i.id} onclick=cp(this.dataset.i)>+</button></span>`:`<span class=add>+ Add</span>`}</div>`}).join('');
+return `<div class='it${n?' in':''}'${n?'':` data-i=${i.id} onclick=cp(this.dataset.i)`}>${av(i.name)}<span class=nm><b>${E(i.name)}</b><span class=pr>${rs(i.rate)}</span>${t?`<small class='${low?'rd':''}'>${low?'kam: ':'bacha: '}${i.qty}</small>`:''}</span>${n?`<span class=stp><button class=sm data-i=${i.id} onclick=cm(this.dataset.i)>-</button><b data-i=${i.id} onclick=cq2(this.dataset.i)>${n}</b><button class='sm pl' data-i=${i.id} onclick=cp(this.dataset.i)>+</button></span>`:`<span class=add>+ Add</span>`}</div>`}).join('');
 }
 function bills(f){var o=[],m={};D.sales.filter(f).forEach(function(s){var b=s.bid||s.id;if(!m[b]){m[b]={bid:b,pay:s.pay,amt:0,parts:[]};o.push(m[b])}m[b].amt+=s.amt;m[b].parts.push(s.name+' x '+s.qty)});return o}
 function todayCard(){
