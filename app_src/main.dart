@@ -7,16 +7,17 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'catalog.dart';
 import 'emoji.dart';
 
-const ink = Color(0xFF172033);
-const paper = Color(0xFFFFFFFF);
-const mist = Color(0xFFEEF2FB);
-const line = Color(0xFFE3E7EF);
-const muted = Color(0xFF6B7385);
-const warn = Color(0xFFD92D20);
-const brand = Color(0xFF2F7BEF);
-const sky = Color(0xFFD9E8FF);
-const goodC = Color(0xFF12843F);
-const soft = Color(0xFFF3F5F9);
+const ink = Color(0xFF151515);
+const paper = Color(0xFFFCF9F1);
+const mist = Color(0xFFF1E9D6);
+const line = Color(0xFFE3D9BF);
+const muted = Color(0xFF7C7567);
+const warn = Color(0xFFB3261E);
+const brand = Color(0xFF151515);
+const sky = Color(0xFFF1E9D6);
+const goodC = Color(0xFF2F6B3B);
+const soft = Color(0xFFF2E8D3);
+const serif = 'serif';
 
 double r2(double v) => (v * 100).round() / 100;
 double r3(double v) => (v * 1000).round() / 1000;
@@ -378,7 +379,7 @@ final store = Store();
 
 final bigBtn = FilledButton.styleFrom(
   minimumSize: const Size.fromHeight(54),
-  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+  shape: const StadiumBorder(),
   textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
 );
 
@@ -386,7 +387,7 @@ final bigOutline = OutlinedButton.styleFrom(
   minimumSize: const Size.fromHeight(54),
   foregroundColor: ink,
   side: const BorderSide(color: line),
-  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+  shape: const StadiumBorder(),
   textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
 );
 
@@ -395,7 +396,7 @@ InputDecoration deco(String label, {Widget? prefix}) => InputDecoration(
       prefixIcon: prefix,
       filled: true,
       fillColor: mist,
-      border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
+      border: OutlineInputBorder(borderRadius: BorderRadius.circular(22), borderSide: BorderSide.none),
     );
 
 void snack(BuildContext c, String m) {
@@ -453,7 +454,7 @@ Future<bool> confirm(BuildContext ctx, String title, String body, {String ok = '
 Widget header(String title, {Widget? trailing}) => Padding(
       padding: const EdgeInsets.fromLTRB(20, 20, 20, 8),
       child: Row(children: [
-        Expanded(child: Text(title, style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w700))),
+        Expanded(child: Text(title, style: const TextStyle(fontFamily: serif, fontSize: 34, fontWeight: FontWeight.w800, letterSpacing: -0.5))),
         if (trailing != null) trailing,
       ]),
     );
@@ -500,8 +501,10 @@ class DukanApp extends StatelessWidget {
           error: warn,
         ),
         scaffoldBackgroundColor: soft,
+        filledButtonTheme: FilledButtonThemeData(style: FilledButton.styleFrom(shape: const StadiumBorder(), minimumSize: const Size(0, 50))),
+        outlinedButtonTheme: OutlinedButtonThemeData(style: OutlinedButton.styleFrom(shape: const StadiumBorder(), minimumSize: const Size(0, 50))),
         appBarTheme: const AppBarTheme(backgroundColor: soft, foregroundColor: ink, elevation: 0, scrolledUnderElevation: 0, centerTitle: false),
-        navigationBarTheme: NavigationBarThemeData(backgroundColor: paper, indicatorColor: const Color(0xFFD9E3FF), elevation: 8, height: 72, labelTextStyle: WidgetStateProperty.all(const TextStyle(fontSize: 13, fontWeight: FontWeight.w600))),
+        navigationBarTheme: NavigationBarThemeData(backgroundColor: paper, indicatorColor: const Color(0xFFE6DAB9), elevation: 0, height: 72, labelTextStyle: WidgetStateProperty.all(const TextStyle(fontSize: 13, fontWeight: FontWeight.w600))),
       ),
       home: const Home(),
     );
@@ -571,7 +574,7 @@ class _SellPageState extends State<SellPage> {
     if (n == 0) {
       return OutlinedButton(
         onPressed: () => setState(() => cart[it.id] = 1),
-        style: OutlinedButton.styleFrom(foregroundColor: brand, side: const BorderSide(color: brand, width: 1.5), minimumSize: const Size(84, 44), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)), textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+        style: OutlinedButton.styleFrom(foregroundColor: brand, side: const BorderSide(color: brand, width: 1.5), minimumSize: const Size(84, 44), shape: const StadiumBorder(), textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
         child: const Text('+ ADD'),
       );
     }
@@ -676,25 +679,29 @@ class _SellPageState extends State<SellPage> {
               return c != 0 ? c : a.name.toLowerCase().compareTo(b.name.toLowerCase());
             });
           return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            InkWell(
-              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const TodaySalesPage())),
-              child: Container(
-                width: double.infinity,
-                color: sky,
-                padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
-                child: Row(children: [
-                  Expanded(
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      const Text('Aaj ki bikri', style: TextStyle(color: muted, fontWeight: FontWeight.w600)),
-                      Text(money(sum), style: const TextStyle(fontSize: 38, fontWeight: FontWeight.w800, color: ink)),
-                      Text('${today.length} bill${profit > 0 ? '  |  Munafa ${money(profit)}' : ''}', style: const TextStyle(color: muted)),
-                    ]),
-                  ),
-                  const Icon(Icons.chevron_right, color: muted),
-                ]),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(22),
+                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const TodaySalesPage())),
+                child: Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.fromLTRB(20, 18, 16, 18),
+                  decoration: BoxDecoration(color: paper, borderRadius: BorderRadius.circular(22), border: Border.all(color: line)),
+                  child: Row(children: [
+                    Expanded(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        const Text('Aaj ki bikri', style: TextStyle(color: muted, fontWeight: FontWeight.w600)),
+                        Text(money(sum), style: const TextStyle(fontFamily: serif, fontSize: 42, fontWeight: FontWeight.w800, color: ink)),
+                        Text('${today.length} bill${profit > 0 ? '  |  Munafa ${money(profit)}' : ''}', style: const TextStyle(color: muted)),
+                      ]),
+                    ),
+                    const Icon(Icons.chevron_right, color: muted),
+                  ]),
+                ),
               ),
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 6),
             const LowBanner(),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -722,14 +729,15 @@ class _SellPageState extends State<SellPage> {
                   ? const Empty('No items yet', 'Go to the Items tab and add items from the ready list, then sell from here.')
                   : ListView.separated(
                       itemCount: list.length,
-                      separatorBuilder: (_, __) => const Divider(height: 1, color: line, indent: 20, endIndent: 20),
+                      separatorBuilder: (_, __) => const SizedBox.shrink(),
                       itemBuilder: (_, k) {
                         final it = list[k];
                         return InkWell(
                           onTap: (cart[it.id] ?? 0) == 0 ? () => setState(() => cart[it.id] = 1) : null,
                           child: Container(
-                            color: paper,
-                            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+                            margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 5),
+                            padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+                            decoration: BoxDecoration(color: paper, borderRadius: BorderRadius.circular(20), border: Border.all(color: line)),
                             child: Row(children: [
                               AnimEmoji(it.name),
                               const SizedBox(width: 10),
@@ -753,9 +761,9 @@ class _SellPageState extends State<SellPage> {
                 decoration: const BoxDecoration(color: paper, border: Border(top: BorderSide(color: line))),
                 child: Row(children: [
                   IconButton(onPressed: () => setState(() => cart.clear()), icon: const Icon(Icons.close), tooltip: 'Cart khali karo'),
-                  Expanded(child: FilledButton(style: FilledButton.styleFrom(backgroundColor: goodC, minimumSize: const Size.fromHeight(54), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)), textStyle: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)), onPressed: () => checkout('cash'), child: Text('Paid  ${money(total)}'))),
+                  Expanded(child: FilledButton(style: FilledButton.styleFrom(backgroundColor: ink, foregroundColor: paper, minimumSize: const Size.fromHeight(54), shape: const StadiumBorder(), textStyle: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)), onPressed: () => checkout('cash'), child: Text('Paid  ${money(total)}'))),
                   const SizedBox(width: 8),
-                  Expanded(child: FilledButton(style: FilledButton.styleFrom(backgroundColor: warn, minimumSize: const Size.fromHeight(54), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)), textStyle: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)), onPressed: () => checkout('credit'), child: const Text('Udhaar'))),
+                  Expanded(child: OutlinedButton(style: OutlinedButton.styleFrom(foregroundColor: warn, side: const BorderSide(color: warn, width: 1.5), minimumSize: const Size.fromHeight(54), shape: const StadiumBorder(), textStyle: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)), onPressed: () => checkout('credit'), child: const Text('Udhaar'))),
                 ]),
               ),
           ]);
@@ -914,7 +922,7 @@ class KhataPage extends StatelessWidget {
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   const Text('Aapko milega', style: TextStyle(color: muted)),
                   const SizedBox(height: 4),
-                  Text(money(store.totalDue), style: TextStyle(fontSize: 34, fontWeight: FontWeight.w800, color: store.totalDue > 0 ? warn : ink)),
+                  Text(money(store.totalDue), style: TextStyle(fontFamily: serif, fontSize: 36, fontWeight: FontWeight.w800, color: store.totalDue > 0 ? warn : ink)),
                 ]),
               ),
             ),
@@ -937,15 +945,16 @@ class KhataPage extends StatelessWidget {
                   ? const Empty('No customers yet', 'Add a customer to start tracking credit.')
                   : ListView.separated(
                       itemCount: list.length,
-                      separatorBuilder: (_, __) => const Divider(height: 1, color: line, indent: 20, endIndent: 20),
+                      separatorBuilder: (_, __) => const SizedBox.shrink(),
                       itemBuilder: (_, k) {
                         final c = list[k];
                         final b = store.balance(c.id);
                         return InkWell(
                           onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => CustPage(c.id))),
                           child: Container(
-                            color: paper,
-                            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+                            margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 5),
+                            padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+                            decoration: BoxDecoration(color: paper, borderRadius: BorderRadius.circular(20), border: Border.all(color: line)),
                             child: Row(children: [
                               CircleAvatar(radius: 22, backgroundColor: mist, child: Text(c.name.trim().isEmpty ? '?' : c.name.trim()[0].toUpperCase(), style: const TextStyle(fontWeight: FontWeight.w800, color: brand, fontSize: 18))),
                               const SizedBox(width: 12),
@@ -1044,7 +1053,7 @@ class CustPage extends StatelessWidget {
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 const Text('Balance due', style: TextStyle(color: muted)),
                 const SizedBox(height: 4),
-                Text(money(bal), style: const TextStyle(fontSize: 40, fontWeight: FontWeight.w700)),
+                Text(money(bal), style: const TextStyle(fontFamily: serif, fontSize: 42, fontWeight: FontWeight.w800)),
                 if (cu.phone.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6), child: Text(cu.phone, style: const TextStyle(color: muted))),
               ]),
             ),
@@ -1212,7 +1221,7 @@ class _ItemsPageState extends State<ItemsPage> {
                   ? const Empty('No items yet', 'Tap "Add from ready list" or add your first product with the Item button.')
                   : ListView.separated(
                       itemCount: list.length,
-                      separatorBuilder: (_, __) => const Divider(height: 1, color: line, indent: 20, endIndent: 20),
+                      separatorBuilder: (_, __) => const SizedBox.shrink(),
                       itemBuilder: (_, k) {
                         final it = list[k];
                         return Padding(
