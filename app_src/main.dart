@@ -13,7 +13,8 @@ const mist = Color(0xFFEEF2FB);
 const line = Color(0xFFE3E7EF);
 const muted = Color(0xFF6B7385);
 const warn = Color(0xFFD92D20);
-const brand = Color(0xFF1F4FD8);
+const brand = Color(0xFF2F7BEF);
+const sky = Color(0xFFD9E8FF);
 const goodC = Color(0xFF12843F);
 const soft = Color(0xFFF3F5F9);
 
@@ -679,17 +680,17 @@ class _SellPageState extends State<SellPage> {
               onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const TodaySalesPage())),
               child: Container(
                 width: double.infinity,
-                color: brand,
+                color: sky,
                 padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
                 child: Row(children: [
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      const Text('Aaj ki bikri', style: TextStyle(color: Colors.white70)),
-                      Text(money(sum), style: const TextStyle(fontSize: 38, fontWeight: FontWeight.w800, color: Colors.white)),
-                      Text('${today.length} bill${profit > 0 ? '  |  Munafa ${money(profit)}' : ''}', style: const TextStyle(color: Colors.white70)),
+                      const Text('Aaj ki bikri', style: TextStyle(color: muted, fontWeight: FontWeight.w600)),
+                      Text(money(sum), style: const TextStyle(fontSize: 38, fontWeight: FontWeight.w800, color: ink)),
+                      Text('${today.length} bill${profit > 0 ? '  |  Munafa ${money(profit)}' : ''}', style: const TextStyle(color: muted)),
                     ]),
                   ),
-                  const Icon(Icons.chevron_right, color: Colors.white70),
+                  const Icon(Icons.chevron_right, color: muted),
                 ]),
               ),
             ),
