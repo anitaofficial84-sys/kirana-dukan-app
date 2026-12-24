@@ -8,15 +8,15 @@ import 'catalog.dart';
 import 'emoji.dart';
 
 const ink = Color(0xFF151515);
-const paper = Color(0xFFFCF9F1);
-const mist = Color(0xFFF1E9D6);
-const line = Color(0xFFE3D9BF);
+const paper = Color(0xFFFFFEFA);
+const mist = Color(0xFFFAF7EF);
+const line = Color(0xFFECE6D6);
 const muted = Color(0xFF7C7567);
 const warn = Color(0xFFB3261E);
 const brand = Color(0xFF151515);
-const sky = Color(0xFFF1E9D6);
+const sky = Color(0xFFFAF7EF);
 const goodC = Color(0xFF2F6B3B);
-const soft = Color(0xFFF2E8D3);
+const soft = Color(0xFFF8F4EA);
 const serif = 'serif';
 
 double r2(double v) => (v * 100).round() / 100;
@@ -605,7 +605,7 @@ class DukanApp extends StatelessWidget {
         filledButtonTheme: FilledButtonThemeData(style: FilledButton.styleFrom(shape: const StadiumBorder(), minimumSize: const Size(0, 50))),
         outlinedButtonTheme: OutlinedButtonThemeData(style: OutlinedButton.styleFrom(shape: const StadiumBorder(), minimumSize: const Size(0, 50))),
         appBarTheme: const AppBarTheme(backgroundColor: soft, foregroundColor: ink, elevation: 0, scrolledUnderElevation: 0, centerTitle: false),
-        navigationBarTheme: NavigationBarThemeData(backgroundColor: paper, indicatorColor: const Color(0xFFE6DAB9), elevation: 0, height: 72, labelTextStyle: WidgetStateProperty.all(const TextStyle(fontSize: 13, fontWeight: FontWeight.w600))),
+        navigationBarTheme: NavigationBarThemeData(backgroundColor: paper, indicatorColor: const Color(0xFFEFE8D4), elevation: 0, height: 72, labelTextStyle: WidgetStateProperty.all(const TextStyle(fontSize: 13, fontWeight: FontWeight.w600))),
       ),
       home: const Home(),
     );
