@@ -1740,7 +1740,7 @@ class _ItemsPageState extends State<ItemsPage> {
                               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                                 Text(it.name, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
                                 Text('${money(it.price)}  ${it.stockText}${it.taxRate > 0 ? '  · GST ${qty(it.taxRate)}%' : ''}', style: TextStyle(color: it.isLow ? warn : muted)),
-                                if (it.hasExpiredBatch) Text('Expired batch: ${qty(it.expiredBatchStock)} · excluded from sales', style: const TextStyle(color: warn, fontSize: 11, fontWeight: FontWeight.w600)),
+                                if (it.hasExpiredBatch) Text('Expired batch: ${qty(it.expiredBatchStock)} · excluded from sales', style: TextStyle(color: warn, fontSize: 11, fontWeight: FontWeight.w600)),
                                 if (!it.hasExpiredBatch && it.hasNearExpiryBatch) const Text('Expiry approaching within 30 days', style: TextStyle(color: warn, fontSize: 11)),
                                 if (it.code.isNotEmpty) Text('Barcode ${it.code}', style: const TextStyle(color: muted, fontSize: 12)),
                               ]),
