@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang='hi'><head><meta charset='utf-8'><title>Meri Dukan</title>
 <meta name='viewport' content='width=device-width, initial-scale=1, viewport-fit=cover'>
-<meta name='theme-color' content='#1f7a4d'>
+<meta name='theme-color' content='#1f4fd8'>
 <link rel='manifest' href='manifest.webmanifest'>
 <link rel='icon' type='image/png' href='icon-192.png'>
 <link rel='apple-touch-icon' href='icon-192.png'>
@@ -187,7 +187,7 @@ function fq(v){qv=v;$('#il').innerHTML=rowsHtml()}
 function fc(v){cq=v;$('#cl').innerHTML=custRows()}
 function cp(i){cart[i]=Math.round(((cart[i]||0)+1)*1000)/1000;render()}
 function cm(i){var n=(cart[i]||0)-1;if(n<=0)delete cart[i];else cart[i]=Math.round(n*1000)/1000;render()}
-function cq2(i){var v=prompt('Kitni matra? (0 likho to hat jayega)',cart[i]);if(v===null)return;v=parseFloat(String(v).replace(',','.'));if(isNaN(v)||v<=0)delete cart[i];else cart[i]=v;render()}
+function cq2(i){var it=item(i);var v=prompt('Kitni matra? (ya ₹50 jaise rakam likho, 0 = hatao)',cart[i]);if(v===null)return;var s=String(v).trim().replace(',','.');if(/^[₹rR]\s*\d/.test(s)&&it&&it.rate>0){var rsAmt=parseFloat(s.replace(/[^0-9.]/g,''));if(isNaN(rsAmt)||rsAmt<=0)delete cart[i];else cart[i]=Math.round((rsAmt/it.rate)*1000)/1000}else{var n=parseFloat(s);if(isNaN(n)||n<=0)delete cart[i];else cart[i]=Math.round(n*1000)/1000}render()}
 function cclr(){if(!confirm('Cart ka saara saman hata dein?'))return;cart={};pm=false;render()}
 function pcx(){pm=false;render()}
 function chk(u){if(!cartN())return;if(u){pm=true;cq='';render();window.scrollTo(0,0)}else finish('')}
@@ -247,6 +247,13 @@ var r=new FileReader();
 r.onerror=function(){alert('File padh nahi paye.');inp.value=''};
 r.onload=function(){
 var d;try{d=JSON.parse(r.result)}catch(x){d=null}
+if(d&&Array.isArray(d.items)&&Array.isArray(d.sales)&&Array.isArray(d.custs)&&Array.isArray(d.ledger)){
+  var items=d.items.map(function(i){return {id:i.id,name:i.name,rate:i.price||0,cost:i.cost||0,qty:i.stock||0,min:i.low!=null?i.low:2,tr:i.track!==false}});
+  var cust=d.custs.map(function(c){return {id:c.id,name:c.name,ph:c.phone||''}});
+  var led=d.ledger.map(function(l){return {id:l.id,sid:l.sid||undefined,cid:l.cid,type:l.credit?'u':'j',amt:l.amt||0,t:l.t||0,note:l.note||''}});
+  var sales=[];d.sales.forEach(function(s){var ls=Array.isArray(s.lines)&&s.lines.length?s.lines:[{iid:'',name:s.summary||'Item',q:1,amt:s.amt||0,ds:0}];ls.forEach(function(ln,idx){sales.push({id:s.id+'_'+idx,bid:s.id,iid:ln.iid||'',t:s.t||0,name:ln.name||s.summary||'Item',qty:ln.q||1,amt:ln.amt||0,pr:idx===0?(s.profit||0):0,pay:s.cid?'ud':'cash',ds:ln.ds||0})})});
+  d={items:items,cust:cust,led:led,sales:sales};
+}
 if(!d||!Array.isArray(d.items)||!Array.isArray(d.sales)||!Array.isArray(d.cust)||!Array.isArray(d.led)){alert('Ye sahi dukan backup file nahi hai.');inp.value='';return}
 if(!confirm('Backup wapas lane se abhi ka saara data badal jayega.\n\nBackup mein: '+d.items.length+' item, '+d.cust.length+' customer, '+d.sales.length+' bikri.\n\nPakka?')){inp.value='';return}
 try{localStorage.setItem(K+'_prev',JSON.stringify(D))}catch(x){}

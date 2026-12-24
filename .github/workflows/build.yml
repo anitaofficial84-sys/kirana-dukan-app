@@ -31,6 +31,8 @@ jobs:
           sed -i 's/android:label="[^"]*"/android:label="Dukan"/' app/android/app/src/main/AndroidManifest.xml
           sed -i 's#<application#<uses-permission android:name="android.permission.RECORD_AUDIO"/><uses-permission android:name="android.permission.INTERNET"/><application#' app/android/app/src/main/AndroidManifest.xml
           sed -i 's#<queries>#<queries><intent><action android:name="android.speech.RecognitionService"/></intent><intent><action android:name="android.intent.action.VIEW"/><data android:scheme="https"/></intent><intent><action android:name="android.intent.action.VIEW"/><data android:scheme="sms"/></intent>#' app/android/app/src/main/AndroidManifest.xml
+      - name: Run unit tests
+        run: dart --enable-asserts tests/run_tests.dart
       - name: Build APK
         working-directory: app
         run: |

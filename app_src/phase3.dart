@@ -47,6 +47,48 @@ Future<void> sendReminder(BuildContext context, Cust c, {bool sms = false}) asyn
   }
 }
 
+String billText(Sale s) {
+  final cn = store.custName(s.cid);
+  final status = s.cid != null ? 'Udhaar${cn.isEmpty ? '' : ' - $cn'}' : 'Paid';
+  final b = StringBuffer('*Dukan Bill*\n${dateText(s.t)}, ${timeText(s.t)}\n');
+  if (s.lines.isNotEmpty) {
+    for (final l in s.lines) {
+      b.writeln('${l.name} x${qty(l.q)} = ${money(l.amt)}');
+    }
+  } else if (s.summary.isNotEmpty) {
+    b.writeln(s.summary);
+  }
+  b.writeln('Total: ${money(s.amt)} ($status)');
+  b.write('Dhanyavaad!');
+  return b.toString();
+}
+
+Future<void> sendBill(BuildContext context, Sale s) async {
+  final msg = billText(s);
+  Cust? cu;
+  if (s.cid != null) {
+    for (final c in store.custs) {
+      if (c.id == s.cid) {
+        cu = c;
+        break;
+      }
+    }
+  }
+  final n = cu == null ? null : waNumber(cu.phone);
+  if (n != null) {
+    final uri = Uri.parse('https://wa.me/$n?text=${Uri.encodeComponent(msg)}');
+    var ok = false;
+    try {
+      ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } catch (_) {
+      ok = false;
+    }
+    if (ok) return;
+  }
+  await Clipboard.setData(ClipboardData(text: msg));
+  if (context.mounted) snack(context, 'Bill copy ho gaya. WhatsApp mein paste karein.');
+}
+
 class RemindPage extends StatelessWidget {
   const RemindPage({super.key});
 

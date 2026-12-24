@@ -188,7 +188,83 @@ class Snap {
       return v.map((e) => f(Map<String, dynamic>.from(e as Map))).toList();
     }
 
-    return Snap(read('items', Item.fromJson), read('custs', Cust.fromJson), read('ledger', Entry.fromJson), read('sales', Sale.fromJson));
+    if (m.containsKey('custs') && m.containsKey('ledger')) {
+      return Snap(read('items', Item.fromJson), read('custs', Cust.fromJson), read('ledger', Entry.fromJson), read('sales', Sale.fromJson));
+    }
+    if (m.containsKey('cust') && m.containsKey('led') && m['items'] is List && m['sales'] is List) {
+      final items = (m['items'] as List).map((e) {
+        final j = Map<String, dynamic>.from(e as Map);
+        final stock = ((j['qty'] as num?) ?? 0).toDouble();
+        return Item(
+          j['id'] as String,
+          j['name'] as String,
+          ((j['rate'] as num?) ?? 0).toDouble(),
+          ((j['cost'] as num?) ?? 0).toDouble(),
+          stock,
+          track: (j['tr'] as bool?) ?? true,
+          low: ((j['min'] as num?) ?? 2).toDouble(),
+        );
+      }).toList();
+      final custs = (m['cust'] as List).map((e) {
+        final j = Map<String, dynamic>.from(e as Map);
+        return Cust(j['id'] as String, j['name'] as String, (j['ph'] as String?) ?? '');
+      }).toList();
+      final sidToEid = <String, String>{};
+      final sidToCid = <String, String>{};
+      final ledger = (m['led'] as List).map((e) {
+        final j = Map<String, dynamic>.from(e as Map);
+        final id = j['id'] as String;
+        final cid = j['cid'] as String;
+        final sid = j['sid'] as String?;
+        if (sid != null) {
+          sidToEid[sid] = id;
+          sidToCid[sid] = cid;
+        }
+        return Entry(
+          id,
+          cid,
+          j['type'] == 'u',
+          ((j['amt'] as num?) ?? 0).toDouble(),
+          ((j['t'] as num?) ?? 0).toInt(),
+          (j['note'] as String?) ?? '',
+          sid: sid,
+        );
+      }).toList();
+      final grouped = <String, List<Map<String, dynamic>>>{};
+      for (final e in m['sales'] as List) {
+        final j = Map<String, dynamic>.from(e as Map);
+        final bid = (j['bid'] as String?) ?? (j['id'] as String);
+        grouped.putIfAbsent(bid, () => []).add(j);
+      }
+      final sales = grouped.entries.map((entry) {
+        final rows = entry.value;
+        final first = rows.first;
+        final lines = rows
+            .map((r) => Line(
+                  (r['iid'] as String?) ?? '',
+                  (r['name'] as String?) ?? '',
+                  ((r['qty'] as num?) ?? 0).toDouble(),
+                  ((r['amt'] as num?) ?? 0).toDouble(),
+                  ((r['ds'] as num?) ?? (r['qty'] as num?) ?? 0).toDouble(),
+                ))
+            .toList();
+        final amt = r2(lines.fold(0.0, (s, l) => s + l.amt));
+        final profit = r2(rows.fold(0.0, (s, r) => s + (((r['pr'] as num?) ?? 0).toDouble())));
+        final summary = lines.map((l) => '${l.name} x${qty(l.q)}').join(', ');
+        return Sale(
+          entry.key,
+          ((first['t'] as num?) ?? 0).toInt(),
+          amt,
+          profit,
+          summary,
+          lines: lines,
+          cid: sidToCid[entry.key],
+          eid: sidToEid[entry.key],
+        );
+      }).toList();
+      return Snap(items, custs, ledger, sales);
+    }
+    throw const FormatException('bad backup');
   }
 
   static Snap? tryParse(String raw) {
@@ -579,9 +655,13 @@ class _SellPageState extends State<SellPage> {
   }
 
   Future<void> setQty(Item it) async {
-    final r = await form(context, it.name, ['Quantity'], [qty(cart[it.id] ?? 0)], nums: {0});
-    if (r == null || !mounted) return;
-    final n = double.tryParse(r[0].replaceAll(',', '.')) ?? 0;
+    final n = await showModalBottomSheet<double>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: paper,
+      builder: (_) => _QtySheet(it, cart[it.id] ?? 0),
+    );
+    if (n == null || !mounted) return;
     setState(() {
       if (n <= 0) {
         cart.remove(it.id);
@@ -790,31 +870,148 @@ class _SellPageState extends State<SellPage> {
   }
 }
 
+class _QtySheet extends StatefulWidget {
+  final Item item;
+  final double current;
+  const _QtySheet(this.item, this.current);
+  @override
+  State<_QtySheet> createState() => _QtySheetState();
+}
+
+class _QtySheetState extends State<_QtySheet> {
+  bool byAmt = false;
+  late final ctl = TextEditingController(text: widget.current > 0 ? qty(widget.current) : '');
+
+  @override
+  void dispose() {
+    ctl.dispose();
+    super.dispose();
+  }
+
+  double? get val => double.tryParse(ctl.text.trim().replaceAll(',', '.'));
+
+  double get computedQty {
+    final v = val ?? 0;
+    if (v <= 0) return 0;
+    if (!byAmt) return r3(v);
+    if (widget.item.price <= 0) return 0;
+    return r3(v / widget.item.price);
+  }
+
+  void switchMode(bool amt) {
+    if (byAmt == amt) return;
+    final q = computedQty;
+    setState(() {
+      byAmt = amt;
+      if (q <= 0) {
+        ctl.clear();
+      } else if (amt) {
+        ctl.text = qty(r2(q * widget.item.price));
+      } else {
+        ctl.text = qty(q);
+      }
+    });
+  }
+
+  void pickChip(double v) {
+    setState(() {
+      ctl.text = qty(v);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final q = computedQty;
+    final chips = byAmt ? const [10.0, 20.0, 50.0, 100.0, 200.0] : const [0.25, 0.5, 1.0, 2.0, 5.0];
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+      child: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Text(widget.item.name, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
+            Text('Rate: ${money(widget.item.price)}', style: const TextStyle(color: muted)),
+            const SizedBox(height: 12),
+            SegmentedButton<bool>(
+              segments: const [
+                ButtonSegment(value: false, label: Text('Matra (Qty)')),
+                ButtonSegment(value: true, label: Text('Rakam (₹)')),
+              ],
+              selected: {byAmt},
+              onSelectionChanged: (s) => switchMode(s.first),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: ctl,
+              autofocus: true,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              onChanged: (_) => setState(() {}),
+              decoration: deco(byAmt ? 'Kitne rupaye ka?' : 'Kitni matra?'),
+            ),
+            const SizedBox(height: 10),
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              for (final v in chips)
+                ActionChip(
+                  label: Text(byAmt ? '₹${qty(v)}' : qty(v)),
+                  onPressed: () => pickChip(v),
+                ),
+            ]),
+            if (q > 0)
+              Padding(
+                padding: const EdgeInsets.only(top: 10),
+                child: Text(
+                  byAmt ? '${money(val ?? 0)}  →  ${qty(q)} qty' : '${qty(q)} qty  →  ${money(r2(q * widget.item.price))}',
+                  style: const TextStyle(fontWeight: FontWeight.w700, color: brand),
+                ),
+              ),
+            const SizedBox(height: 14),
+            Row(children: [
+              OutlinedButton(
+                style: bigOutline,
+                onPressed: () => Navigator.pop(context, 0.0),
+                child: const Text('Hatao'),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: FilledButton(
+                  style: bigBtn,
+                  onPressed: () => Navigator.pop(context, q),
+                  child: const Text('Save karo'),
+                ),
+              ),
+            ]),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
 class TodaySalesPage extends StatelessWidget {
   const TodaySalesPage({super.key});
 
   Future<void> undo(BuildContext context, Sale s) async {
     final ok = await confirm(
       context,
-      'Undo this sale?',
-      '${s.summary}\n${money(s.amt)}\n\nStock will be added back${s.eid != null ? ' and the customer credit will be removed' : ''}.',
-      ok: 'Undo sale',
+      'Ye bikri hatayein?',
+      '${s.summary}\n${money(s.amt)}\n\nStock wapas jud jayega${s.eid != null ? ' aur customer ka udhaar hat jayega' : ''}.',
+      ok: 'Hatao',
     );
     if (!ok) return;
     final miss = store.undoSale(s);
     if (!context.mounted) return;
-    snack(context, miss > 0 ? 'Sale removed. Some items no longer exist, so their stock was not restored.' : 'Sale removed. Stock restored.');
+    snack(context, miss > 0 ? 'Bikri hata di. Kuch item nahi mile, unka stock wapas nahi juda.' : 'Bikri hata di. Stock wapas jud gaya.');
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text("Today's sales", style: TextStyle(fontWeight: FontWeight.w700))),
+      appBar: AppBar(title: const Text('Aaj ki bikri', style: TextStyle(fontWeight: FontWeight.w700))),
       body: ListenableBuilder(
         listenable: store,
         builder: (context, _) {
           final list = store.todaySales.reversed.toList();
-          if (list.isEmpty) return const Empty('No sales yet today', 'Sales you make will show up here.');
+          if (list.isEmpty) return const Empty('Aaj abhi koi bikri nahi', 'Jo bikri karoge woh yahan dikhegi.');
           return ListView.separated(
             padding: const EdgeInsets.symmetric(vertical: 8),
             itemCount: list.length,
@@ -828,14 +1025,19 @@ class TodaySalesPage extends StatelessWidget {
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Text(s.summary, style: const TextStyle(fontWeight: FontWeight.w600)),
-                      Text('${timeText(s.t)}  ${s.cid != null ? 'Credit${cn.isEmpty ? '' : ' - $cn'}' : 'Paid'}', style: const TextStyle(color: muted)),
+                      Text('${timeText(s.t)}  ${s.cid != null ? 'Udhaar${cn.isEmpty ? '' : ' - $cn'}' : 'Paid'}', style: const TextStyle(color: muted)),
                     ]),
                   ),
                   Text(money(s.amt), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+                  IconButton(
+                    onPressed: () => sendBill(context, s),
+                    icon: const Icon(Icons.share_outlined, size: 20, color: brand),
+                    tooltip: 'Bill bhejo',
+                  ),
                   if (s.canUndo)
                     TextButton(onPressed: () => undo(context, s), child: const Text('Undo', style: TextStyle(color: warn)))
                   else
-                    const SizedBox(width: 12),
+                    const SizedBox(width: 8),
                 ]),
               );
             },
@@ -1464,51 +1666,51 @@ class ReportPage extends StatelessWidget {
           final hasData = store.items.isNotEmpty || store.custs.isNotEmpty || store.sales.isNotEmpty;
           final stale = hasData && (store.lastBackup == 0 || now.millisecondsSinceEpoch - store.lastBackup > 7 * 86400000);
           return ListView(padding: const EdgeInsets.fromLTRB(20, 0, 20, 24), children: [
-            Padding(padding: const EdgeInsets.only(top: 20), child: const Text('Report', style: TextStyle(fontSize: 28, fontWeight: FontWeight.w700))),
+            const Padding(padding: EdgeInsets.only(top: 20), child: Text('Hisaab', style: TextStyle(fontSize: 28, fontWeight: FontWeight.w700))),
             if (stale)
               Container(
                 margin: const EdgeInsets.only(top: 14),
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(color: mist, borderRadius: BorderRadius.circular(14), border: Border.all(color: warn)),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  const Text('Back up your data', style: TextStyle(fontWeight: FontWeight.w700)),
+                  const Text('Data ka backup le lo', style: TextStyle(fontWeight: FontWeight.w700)),
                   const SizedBox(height: 2),
-                  Text(store.lastBackup == 0 ? 'You have never made a backup.' : 'Your last backup is more than a week old.', style: const TextStyle(color: muted)),
+                  Text(store.lastBackup == 0 ? 'Abhi tak ek bhi backup nahi liya hai.' : 'Pichhla backup 1 hafte se purana hai.', style: const TextStyle(color: muted)),
                   const SizedBox(height: 10),
-                  FilledButton(onPressed: () => backup(context), child: const Text('Copy backup now')),
+                  FilledButton(onPressed: () => backup(context), child: const Text('Abhi backup copy karo')),
                 ]),
               ),
-            title('Today'),
-            Row(children: [stat('Total sales', money(sum)), const SizedBox(width: 10), stat('Profit', money(profit))]),
+            title('Aaj'),
+            Row(children: [stat('Kul bikri', money(sum)), const SizedBox(width: 10), stat('Munafa', money(profit))]),
             const SizedBox(height: 10),
-            Row(children: [stat('Cash received', money(cashSales + paid)), const SizedBox(width: 10), stat('Credit given', money(creditSales + manualCredit))]),
+            Row(children: [stat('Cash aaya', money(cashSales + paid)), const SizedBox(width: 10), stat('Udhaar diya', money(creditSales + manualCredit))]),
             const Padding(
               padding: EdgeInsets.only(top: 8),
-              child: Text('Profit counts only items that have a cost price.', style: TextStyle(color: muted, fontSize: 12)),
+              child: Text('Munafa tabhi sahi hai jab item mein kharid rate daala ho.', style: TextStyle(color: muted, fontSize: 12)),
             ),
-            title('This month'),
-            Row(children: [stat('Total sales', money(mSum)), const SizedBox(width: 10), stat('Profit', money(mProfit))]),
+            title('Is mahine'),
+            Row(children: [stat('Kul bikri', money(mSum)), const SizedBox(width: 10), stat('Munafa', money(mProfit))]),
             const SizedBox(height: 10),
-            Row(children: [stat('To collect (credit)', money(store.totalDue), color: store.totalDue > 0 ? warn : ink)]),
-            title('Last 7 days'),
+            Row(children: [stat('Kul baaki (khata)', money(store.totalDue), color: store.totalDue > 0 ? warn : ink)]),
+            title('Pichhle 7 din'),
             for (final e in days)
               Container(
                 padding: const EdgeInsets.symmetric(vertical: 10),
                 decoration: const BoxDecoration(border: Border(top: BorderSide(color: line))),
                 child: Row(children: [
-                  Expanded(child: Text(sameDay(now.millisecondsSinceEpoch, e.key) ? 'Today' : dateText(e.key.millisecondsSinceEpoch))),
+                  Expanded(child: Text(sameDay(now.millisecondsSinceEpoch, e.key) ? 'Aaj' : dateText(e.key.millisecondsSinceEpoch))),
                   Text(money(e.value), style: const TextStyle(fontWeight: FontWeight.w700)),
                 ]),
               ),
-            title('Low stock'),
-            if (low.isEmpty) const Text('All tracked items have enough stock.', style: TextStyle(color: muted)),
+            title('Kam stock'),
+            if (low.isEmpty) const Text('Sab stock theek hai.', style: TextStyle(color: muted)),
             for (final i in low)
               Container(
                 padding: const EdgeInsets.symmetric(vertical: 10),
                 decoration: const BoxDecoration(border: Border(top: BorderSide(color: line))),
                 child: Row(children: [
                   Expanded(child: Text(i.name)),
-                  Text(i.stock <= 0 ? 'Out of stock' : '${qty(i.stock)} left', style: const TextStyle(color: warn, fontWeight: FontWeight.w700)),
+                  Text(i.stock <= 0 ? 'Khatam' : '${qty(i.stock)} bacha', style: const TextStyle(color: warn, fontWeight: FontWeight.w700)),
                 ]),
               ),
             if (low.isNotEmpty)
@@ -1517,21 +1719,21 @@ class ReportPage extends StatelessWidget {
                 child: OutlinedButton(
                   style: bigOutline,
                   onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ReorderPage())),
-                  child: const Text('Make reorder list'),
+                  child: const Text('Order list banao'),
                 ),
               ),
             title('Backup'),
             Text(
-              store.lastBackup == 0 ? 'Not backed up yet.' : 'Last backup: ${dateText(store.lastBackup)}, ${timeText(store.lastBackup)}',
+              store.lastBackup == 0 ? 'Abhi tak backup nahi liya.' : 'Pichhla backup: ${dateText(store.lastBackup)}, ${timeText(store.lastBackup)}',
               style: const TextStyle(color: muted),
             ),
             const SizedBox(height: 10),
-            FilledButton(style: bigBtn, onPressed: () => backup(context), child: const Text('Copy backup')),
+            FilledButton(style: bigBtn, onPressed: () => backup(context), child: const Text('Backup copy karo')),
             const SizedBox(height: 10),
-            OutlinedButton(style: bigOutline, onPressed: () => restore(context), child: const Text('Restore from clipboard')),
+            OutlinedButton(style: bigOutline, onPressed: () => restore(context), child: const Text('Backup wapas lao (restore)')),
             if (store.hasPrev) ...[
               const SizedBox(height: 10),
-              TextButton(onPressed: () => undoRestore(context), child: const Text('Undo last restore', style: TextStyle(color: warn))),
+              TextButton(onPressed: () => undoRestore(context), child: const Text('Pichhla data wapas lao', style: TextStyle(color: warn))),
             ],
           ]);
         },
