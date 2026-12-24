@@ -207,7 +207,7 @@ VoiceParse parseVoice(String text, List<PItem> items, List<PItem> custs) {
   var credit = false;
   for (var i = 0; i < toks.length; i++) {
     final t = toks[i];
-    if (_credit.contains(t.raw) || t.sk == 'DR') {
+    if (_credit.contains(t.raw)) {
       credit = true;
       reserved[i] = true;
     } else if (_units.containsKey(t.raw) || _num(t.raw) != null || _stop.contains(t.raw)) {

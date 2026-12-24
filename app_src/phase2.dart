@@ -55,6 +55,7 @@ class _ScanPageState extends State<ScanPage> {
   int lastAt = 0;
   String msg = 'Point the camera at a barcode';
   bool ok = true;
+  bool closing = false;
 
   @override
   void dispose() {
@@ -63,6 +64,7 @@ class _ScanPageState extends State<ScanPage> {
   }
 
   void onDetect(BarcodeCapture cap) {
+    if (closing) return;
     for (final b in cap.barcodes) {
       final v = b.rawValue;
       if (v == null || v.isEmpty) continue;
@@ -78,7 +80,8 @@ class _ScanPageState extends State<ScanPage> {
         HapticFeedback.heavyImpact();
       }
       if (r.close) {
-        Navigator.pop(context);
+        closing = true;
+        if (mounted) Navigator.pop(context);
         return;
       }
       setState(() {

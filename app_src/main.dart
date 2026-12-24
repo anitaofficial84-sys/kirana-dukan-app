@@ -402,34 +402,59 @@ void snack(BuildContext c, String m) {
   ScaffoldMessenger.of(c).showSnackBar(SnackBar(content: Text(m), behavior: SnackBarBehavior.floating, backgroundColor: ink));
 }
 
-Future<List<String>?> form(BuildContext ctx, String title, List<String> labels, List<String> init, {Set<int> nums = const {}}) {
-  final cs = [for (var i = 0; i < labels.length; i++) TextEditingController(text: init[i])];
-  return showDialog<List<String>>(
-    context: ctx,
-    builder: (c) => AlertDialog(
+class _FormDialog extends StatefulWidget {
+  final String title;
+  final List<String> labels, init;
+  final Set<int> nums;
+  const _FormDialog(this.title, this.labels, this.init, this.nums);
+  @override
+  State<_FormDialog> createState() => _FormDialogState();
+}
+
+class _FormDialogState extends State<_FormDialog> {
+  late final cs = [for (var i = 0; i < widget.labels.length; i++) TextEditingController(text: widget.init[i])];
+
+  @override
+  void dispose() {
+    for (final c in cs) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
       backgroundColor: paper,
       surfaceTintColor: Colors.transparent,
-      title: Text(title),
+      title: Text(widget.title),
       content: SingleChildScrollView(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          for (var i = 0; i < labels.length; i++)
+          for (var i = 0; i < widget.labels.length; i++)
             Padding(
               padding: const EdgeInsets.only(top: 10),
               child: TextField(
                 controller: cs[i],
                 autofocus: i == 0,
-                textCapitalization: nums.contains(i) ? TextCapitalization.none : TextCapitalization.words,
-                keyboardType: nums.contains(i) ? const TextInputType.numberWithOptions(decimal: true) : TextInputType.text,
-                decoration: deco(labels[i]),
+                textCapitalization: widget.nums.contains(i) ? TextCapitalization.none : TextCapitalization.words,
+                keyboardType: widget.nums.contains(i) ? const TextInputType.numberWithOptions(decimal: true) : TextInputType.text,
+                decoration: deco(widget.labels[i]),
               ),
             ),
         ]),
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(c), child: const Text('Cancel', style: TextStyle(color: muted))),
-        FilledButton(onPressed: () => Navigator.pop(c, cs.map((e) => e.text.trim()).toList()), child: const Text('Save')),
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel', style: TextStyle(color: muted))),
+        FilledButton(onPressed: () => Navigator.pop(context, cs.map((e) => e.text.trim()).toList()), child: const Text('Save')),
       ],
-    ),
+    );
+  }
+}
+
+Future<List<String>?> form(BuildContext ctx, String title, List<String> labels, List<String> init, {Set<int> nums = const {}}) {
+  return showDialog<List<String>>(
+    context: ctx,
+    builder: (_) => _FormDialog(title, labels, init, nums),
   );
 }
 
@@ -1121,10 +1146,10 @@ class _ItemsPageState extends State<ItemsPage> {
       if (mounted) snack(context, 'Enter a selling price.');
       return;
     }
-    final cost = parseN(r[2]);
+    final cost = parseN(r[2]).clamp(0.0, double.infinity);
     final tracked = r[3].isNotEmpty;
-    final stock = tracked ? parseN(r[3]) : 0.0;
-    final low = r[4].isEmpty ? 3.0 : parseN(r[4]);
+    final stock = tracked ? parseN(r[3]).clamp(0.0, double.infinity) : 0.0;
+    final low = r[4].isEmpty ? 3.0 : parseN(r[4]).clamp(0.0, double.infinity);
     if (it == null) {
       store.items.add(Item(newId(), r[0], price, cost, stock, track: tracked, low: low));
     } else {
