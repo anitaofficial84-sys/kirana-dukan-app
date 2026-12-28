@@ -79,10 +79,21 @@ class Item {
   String id, name;
   double price, cost, stock, low;
   bool track;
-  String code;
-  Item(this.id, this.name, this.price, this.cost, this.stock, {this.track = true, this.low = 3, this.code = ''});
-  Map<String, dynamic> toJson() =>
-      {'id': id, 'name': name, 'price': price, 'cost': cost, 'stock': stock, 'track': track, 'low': low, 'code': code};
+  String code, unit, expiry;
+  Item(this.id, this.name, this.price, this.cost, this.stock,
+      {this.track = true, this.low = 3, this.code = '', this.unit = '', this.expiry = ''});
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'name': name,
+        'price': price,
+        'cost': cost,
+        'stock': stock,
+        'track': track,
+        'low': low,
+        'code': code,
+        'unit': unit,
+        'expiry': expiry,
+      };
   factory Item.fromJson(Map<String, dynamic> j) {
     final stock = ((j['stock'] as num?) ?? 0).toDouble();
     return Item(
@@ -94,10 +105,50 @@ class Item {
       track: (j['track'] as bool?) ?? stock > 0,
       low: ((j['low'] as num?) ?? 3).toDouble(),
       code: (j['code'] as String?) ?? '',
+      unit: (j['unit'] as String?) ?? '',
+      expiry: (j['expiry'] as String?) ?? '',
     );
   }
   bool get isLow => track && stock <= low;
-  String get stockText => !track ? 'Stock not tracked' : (stock <= 0 ? 'Out of stock' : '${qty(stock)} in stock');
+  String get unitSuffix => unit.isEmpty ? '' : ' $unit';
+  String get stockText => !track ? 'Stock nahi gin rahe' : (stock <= 0 ? 'Khatam' : '${qty(stock)}$unitSuffix bacha');
+
+  DateTime? get expiryDate {
+    final s = expiry.trim();
+    if (s.isEmpty) return null;
+    final m = RegExp(r'^(\d{4})-(\d{1,2})-(\d{1,2})$').firstMatch(s);
+    if (m != null) {
+      return DateTime(int.parse(m[1]!), int.parse(m[2]!), int.parse(m[3]!));
+    }
+    final m2 = RegExp(r'^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$').firstMatch(s);
+    if (m2 != null) {
+      return DateTime(int.parse(m2[3]!), int.parse(m2[2]!), int.parse(m2[1]!));
+    }
+    return null;
+  }
+
+  int? get daysToExpiry {
+    final d = expiryDate;
+    if (d == null) return null;
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    return d.difference(today).inDays;
+  }
+
+  bool get isExpired => (daysToExpiry ?? 999) < 0;
+  bool get isExpiringSoon {
+    final d = daysToExpiry;
+    return d != null && d <= 7;
+  }
+
+  String get expiryText {
+    final d = daysToExpiry;
+    if (d == null) return '';
+    if (d < 0) return 'Expire ho gaya';
+    if (d == 0) return 'Aaj expire';
+    if (d <= 7) return '$d din mein expire';
+    return 'Exp: $expiry';
+  }
 }
 
 class Cust {
@@ -144,13 +195,18 @@ class Line {
 }
 
 class Sale {
-  String id, summary;
+  String id, summary, pay;
   int t;
-  double amt, profit;
+  double amt, profit, discount;
   List<Line> lines;
   String? cid, eid;
-  Sale(this.id, this.t, this.amt, this.profit, this.summary, {this.lines = const [], this.cid, this.eid});
-  bool get canUndo => lines.isNotEmpty;
+  Sale(this.id, this.t, this.amt, this.profit, this.summary,
+      {this.lines = const [], this.cid, this.eid, String? pay, this.discount = 0})
+      : pay = pay ?? (cid != null ? 'credit' : 'cash');
+  bool get canUndo => lines.isNotEmpty || amt > 0;
+  bool get isUpi => pay == 'upi';
+  bool get isCredit => pay == 'credit' || cid != null;
+  String get payLabel => isCredit ? 'Udhaar' : (isUpi ? 'UPI' : 'Cash');
   Map<String, dynamic> toJson() => {
         'id': id,
         't': t,
@@ -160,16 +216,62 @@ class Sale {
         'lines': lines.map((e) => e.toJson()).toList(),
         'cid': cid,
         'eid': eid,
+        'pay': pay,
+        'discount': discount,
       };
-  factory Sale.fromJson(Map<String, dynamic> j) => Sale(
+  factory Sale.fromJson(Map<String, dynamic> j) {
+    final cid = j['cid'] as String?;
+    return Sale(
+      j['id'] as String,
+      (j['t'] as num).toInt(),
+      (j['amt'] as num).toDouble(),
+      ((j['profit'] as num?) ?? 0).toDouble(),
+      (j['summary'] as String?) ?? '',
+      lines: ((j['lines'] as List?) ?? const []).map((e) => Line.fromJson(Map<String, dynamic>.from(e as Map))).toList(),
+      cid: cid,
+      eid: j['eid'] as String?,
+      pay: (j['pay'] as String?) ?? (cid != null ? 'credit' : 'cash'),
+      discount: ((j['discount'] as num?) ?? 0).toDouble(),
+    );
+  }
+}
+
+class Expense {
+  String id, note;
+  double amt;
+  int t;
+  Expense(this.id, this.amt, this.note, this.t);
+  Map<String, dynamic> toJson() => {'id': id, 'amt': amt, 'note': note, 't': t};
+  factory Expense.fromJson(Map<String, dynamic> j) => Expense(
         j['id'] as String,
-        (j['t'] as num).toInt(),
         (j['amt'] as num).toDouble(),
-        ((j['profit'] as num?) ?? 0).toDouble(),
-        (j['summary'] as String?) ?? '',
-        lines: ((j['lines'] as List?) ?? const []).map((e) => Line.fromJson(Map<String, dynamic>.from(e as Map))).toList(),
-        cid: j['cid'] as String?,
-        eid: j['eid'] as String?,
+        (j['note'] as String?) ?? '',
+        (j['t'] as num).toInt(),
+      );
+}
+
+class Supplier {
+  String id, name, phone;
+  Supplier(this.id, this.name, this.phone);
+  Map<String, dynamic> toJson() => {'id': id, 'name': name, 'phone': phone};
+  factory Supplier.fromJson(Map<String, dynamic> j) =>
+      Supplier(j['id'] as String, j['name'] as String, (j['phone'] as String?) ?? '');
+}
+
+class SupEntry {
+  String id, supId, note;
+  bool bill; // true = maal liya (dena hai), false = payment diya
+  double amt;
+  int t;
+  SupEntry(this.id, this.supId, this.bill, this.amt, this.t, this.note);
+  Map<String, dynamic> toJson() => {'id': id, 'supId': supId, 'bill': bill, 'amt': amt, 't': t, 'note': note};
+  factory SupEntry.fromJson(Map<String, dynamic> j) => SupEntry(
+        j['id'] as String,
+        j['supId'] as String,
+        j['bill'] as bool,
+        (j['amt'] as num).toDouble(),
+        (j['t'] as num).toInt(),
+        (j['note'] as String?) ?? '',
       );
 }
 
@@ -178,7 +280,12 @@ class Snap {
   final List<Cust> custs;
   final List<Entry> ledger;
   final List<Sale> sales;
-  Snap(this.items, this.custs, this.ledger, this.sales);
+  final List<Expense> expenses;
+  final List<Supplier> suppliers;
+  final List<SupEntry> supLedger;
+  final Map<String, String> settings;
+  Snap(this.items, this.custs, this.ledger, this.sales,
+      {this.expenses = const [], this.suppliers = const [], this.supLedger = const [], this.settings = const {}});
 
   static Snap parse(String raw) {
     final m = jsonDecode(raw);
@@ -190,7 +297,20 @@ class Snap {
     }
 
     if (m.containsKey('custs') && m.containsKey('ledger')) {
-      return Snap(read('items', Item.fromJson), read('custs', Cust.fromJson), read('ledger', Entry.fromJson), read('sales', Sale.fromJson));
+      final exps = m['expenses'] is List
+          ? (m['expenses'] as List).map((e) => Expense.fromJson(Map<String, dynamic>.from(e as Map))).toList()
+          : <Expense>[];
+      final sups = m['suppliers'] is List
+          ? (m['suppliers'] as List).map((e) => Supplier.fromJson(Map<String, dynamic>.from(e as Map))).toList()
+          : <Supplier>[];
+      final supLed = m['supLedger'] is List
+          ? (m['supLedger'] as List).map((e) => SupEntry.fromJson(Map<String, dynamic>.from(e as Map))).toList()
+          : <SupEntry>[];
+      final sets = m['settings'] is Map
+          ? Map<String, String>.fromEntries((m['settings'] as Map).entries.map((e) => MapEntry(e.key.toString(), e.value?.toString() ?? '')))
+          : <String, String>{};
+      return Snap(read('items', Item.fromJson), read('custs', Cust.fromJson), read('ledger', Entry.fromJson), read('sales', Sale.fromJson),
+          expenses: exps, suppliers: sups, supLedger: supLed, settings: sets);
     }
     if (m.containsKey('cust') && m.containsKey('led') && m['items'] is List && m['sales'] is List) {
       final items = (m['items'] as List).map((e) {
@@ -282,10 +402,80 @@ class Store extends ChangeNotifier {
   List<Cust> custs = [];
   List<Entry> ledger = [];
   List<Sale> sales = [];
+  List<Expense> expenses = [];
+  List<Supplier> suppliers = [];
+  List<SupEntry> supLedger = [];
+  Map<String, String> settings = {};
   SharedPreferences? prefs;
 
   static const key = 'dukan_v2';
   static const prevKey = 'dukan_v2_prev';
+
+  String get shopName => (settings['shopName'] ?? '').trim();
+  String get shopPhone => (settings['shopPhone'] ?? '').trim();
+  String get shopAddress => (settings['shopAddress'] ?? '').trim();
+  String get shopUpi => (settings['shopUpi'] ?? '').trim();
+  String get appPin => (settings['appPin'] ?? '').trim();
+
+  void updateSettings({required String name, required String phone, required String address, required String upi, String? pin}) {
+    settings = {
+      'shopName': name.trim(),
+      'shopPhone': phone.trim(),
+      'shopAddress': address.trim(),
+      'shopUpi': upi.trim(),
+      'appPin': (pin ?? appPin).trim(),
+    };
+    save();
+  }
+
+  List<Item> get expiringItems {
+    final l = items.where((i) => i.isExpiringSoon).toList();
+    l.sort((a, b) => (a.daysToExpiry ?? 999).compareTo(b.daysToExpiry ?? 999));
+    return l;
+  }
+
+  Map<String, double> supBalances() {
+    final m = <String, double>{};
+    for (final e in supLedger) {
+      m[e.supId] = (m[e.supId] ?? 0) + (e.bill ? e.amt : -e.amt);
+    }
+    return m;
+  }
+
+  double supBalance(String id) => supLedger.where((e) => e.supId == id).fold(0.0, (s, e) => s + (e.bill ? e.amt : -e.amt));
+
+  double get totalSupDue {
+    final m = supBalances();
+    var s = 0.0;
+    for (final sup in suppliers) {
+      final b = m[sup.id] ?? 0;
+      if (b > 0) s += b;
+    }
+    return r2(s);
+  }
+
+  Supplier addSupplier(String name, String phone) {
+    final s = Supplier(newId(), name.trim(), phone.trim());
+    suppliers.add(s);
+    save();
+    return s;
+  }
+
+  void deleteSupplier(String id) {
+    suppliers.removeWhere((s) => s.id == id);
+    supLedger.removeWhere((e) => e.supId == id);
+    save();
+  }
+
+  void addSupEntry(String supId, bool bill, double amt, String note) {
+    supLedger.add(SupEntry(newId(), supId, bill, r2(amt), DateTime.now().millisecondsSinceEpoch, note.trim()));
+    save();
+  }
+
+  void deleteSupEntry(SupEntry e) {
+    supLedger.removeWhere((x) => x.id == e.id);
+    save();
+  }
 
   Future<void> load() async {
     prefs = await SharedPreferences.getInstance();
@@ -305,6 +495,10 @@ class Store extends ChangeNotifier {
     custs = s.custs;
     ledger = s.ledger;
     sales = s.sales;
+    expenses = List<Expense>.from(s.expenses);
+    suppliers = List<Supplier>.from(s.suppliers);
+    supLedger = List<SupEntry>.from(s.supLedger);
+    settings = Map<String, String>.from(s.settings);
   }
 
   Map<String, dynamic> _data() => {
@@ -312,6 +506,10 @@ class Store extends ChangeNotifier {
         'custs': custs.map((e) => e.toJson()).toList(),
         'ledger': ledger.map((e) => e.toJson()).toList(),
         'sales': sales.map((e) => e.toJson()).toList(),
+        'expenses': expenses.map((e) => e.toJson()).toList(),
+        'suppliers': suppliers.map((e) => e.toJson()).toList(),
+        'supLedger': supLedger.map((e) => e.toJson()).toList(),
+        'settings': settings,
       };
 
   void save() {
@@ -319,7 +517,7 @@ class Store extends ChangeNotifier {
     notifyListeners();
   }
 
-  String backupJson() => jsonEncode({'app': 'dukan', 'v': 3, ..._data()});
+  String backupJson() => jsonEncode({'app': 'dukan', 'v': 4, ..._data()});
 
   int get lastBackup => prefs?.getInt('last_backup') ?? 0;
   void markBackup() {
@@ -338,16 +536,60 @@ class Store extends ChangeNotifier {
 
   String? restorePrev() {
     final p = prefs?.getString(prevKey);
-    if (p == null) return 'Nothing to undo.';
+    if (p == null) return 'Wapas lane ke liye purana data nahi mila.';
     final s = Snap.tryParse(p);
-    if (s == null) return 'Previous data could not be read.';
+    if (s == null) return 'Purana data padha nahi ja saka.';
     restoreSnap(s);
     return null;
   }
 
+  /// Single-pass customer balance map for O(L) Khata rendering & sorting.
+  Map<String, double> balances() {
+    final m = <String, double>{};
+    for (final e in ledger) {
+      m[e.cid] = (m[e.cid] ?? 0) + (e.credit ? e.amt : -e.amt);
+    }
+    return m;
+  }
+
   double balance(String cid) => ledger.where((e) => e.cid == cid).fold(0.0, (s, e) => s + (e.credit ? e.amt : -e.amt));
-  double get totalDue => custs.fold(0.0, (s, c) => s + balance(c.id));
-  List<Sale> get todaySales => sales.where((s) => isToday(s.t)).toList();
+
+  /// Sum of positive customer dues only (advances don't reduce what others owe).
+  double get totalDue {
+    final m = balances();
+    var s = 0.0;
+    for (final c in custs) {
+      final b = m[c.id] ?? 0;
+      if (b > 0) s += b;
+    }
+    return r2(s);
+  }
+
+  /// Sum of customer advance credits (negative balances shown as positive).
+  double get totalAdvance {
+    final m = balances();
+    var s = 0.0;
+    for (final c in custs) {
+      final b = m[c.id] ?? 0;
+      if (b < 0) s += -b;
+    }
+    return r2(s);
+  }
+
+  List<Sale> salesForDay(DateTime d) => sales.where((s) => sameDay(s.t, d)).toList();
+  List<Sale> get todaySales => salesForDay(DateTime.now());
+  List<Expense> expensesForDay(DateTime d) => expenses.where((e) => sameDay(e.t, d)).toList();
+  List<Expense> get todayExpenses => expensesForDay(DateTime.now());
+
+  void addExpense(double amt, String note) {
+    expenses.add(Expense(newId(), r2(amt), note.trim(), DateTime.now().millisecondsSinceEpoch));
+    save();
+  }
+
+  void deleteExpense(Expense e) {
+    expenses.removeWhere((x) => x.id == e.id);
+    save();
+  }
 
   Item? itemById(String id) {
     for (final i in items) {
@@ -370,7 +612,7 @@ class Store extends ChangeNotifier {
     for (final s in sales) {
       if (s.t < lim) continue;
       for (final l in s.lines) {
-        m[l.iid] = (m[l.iid] ?? 0) + 1;
+        if (l.iid.isNotEmpty) m[l.iid] = (m[l.iid] ?? 0) + 1;
       }
     }
     return m;
@@ -399,7 +641,8 @@ class Store extends ChangeNotifier {
     save();
   }
 
-  List<String> recordSale(Map<String, double> cart, String? cid) {
+  List<String> recordSale(Map<String, double> cart, String? cid,
+      {String pay = 'cash', double discount = 0, List<Line> extraLines = const []}) {
     final warns = <String>[];
     final lines = <Line>[];
     double amt = 0, profit = 0;
@@ -418,9 +661,15 @@ class Store extends ChangeNotifier {
       amt += a;
       lines.add(Line(it.id, it.name, q, a, ds));
     }
+    for (final l in extraLines) {
+      lines.add(l);
+      amt += l.amt;
+    }
     if (lines.isEmpty) return warns;
-    amt = r2(amt);
-    profit = r2(profit);
+    final cleanDisc = discount.clamp(0.0, amt);
+    amt = r2(amt - cleanDisc);
+    profit = r2(profit - cleanDisc);
+    final effectivePay = cid != null ? 'credit' : pay;
     final now = DateTime.now().millisecondsSinceEpoch;
     final sid = newId();
     final summary = lines.map((l) => '${l.name} x${qty(l.q)}').join(', ');
@@ -429,7 +678,7 @@ class Store extends ChangeNotifier {
       eid = newId();
       ledger.add(Entry(eid, cid, true, amt, now, summary, sid: sid));
     }
-    sales.add(Sale(sid, now, amt, profit, summary, lines: lines, cid: cid, eid: eid));
+    sales.add(Sale(sid, now, amt, profit, summary, lines: lines, cid: cid, eid: eid, pay: effectivePay, discount: r2(cleanDisc)));
     save();
     return warns;
   }
@@ -437,6 +686,7 @@ class Store extends ChangeNotifier {
   int undoSale(Sale s) {
     var missing = 0;
     for (final l in s.lines) {
+      if (l.iid.isEmpty) continue;
       final it = itemById(l.iid);
       if (it == null) {
         if (l.ds > 0) missing++;
@@ -448,6 +698,41 @@ class Store extends ChangeNotifier {
     sales.removeWhere((x) => x.id == s.id);
     save();
     return missing;
+  }
+
+  /// Returns a single line from a sale, restocking it and adjusting linked khata entry.
+  /// Returns true if the item was found/restocked (or untracked), false if the item was deleted.
+  bool returnSaleLine(Sale s, int idx) {
+    if (idx < 0 || idx >= s.lines.length) return true;
+    if (s.lines.length == 1) {
+      return undoSale(s) == 0;
+    }
+    final l = s.lines.removeAt(idx);
+    var ok = true;
+    double lineProfit = 0;
+    if (l.iid.isNotEmpty) {
+      final it = itemById(l.iid);
+      if (it == null) {
+        if (l.ds > 0) ok = false;
+      } else {
+        if (it.track) it.stock = r3(it.stock + l.ds);
+        if (it.cost > 0) lineProfit = (it.price - it.cost) * l.q;
+      }
+    }
+    s.amt = r2((s.amt - l.amt).clamp(0.0, double.infinity));
+    s.profit = r2(s.profit - lineProfit);
+    s.summary = s.lines.map((x) => '${x.name} x${qty(x.q)}').join(', ');
+    if (s.eid != null) {
+      for (final e in ledger) {
+        if (e.id == s.eid) {
+          e.amt = s.amt;
+          e.note = s.summary;
+          break;
+        }
+      }
+    }
+    save();
+    return ok;
   }
 }
 
@@ -482,8 +767,8 @@ void snack(BuildContext c, String m) {
 class _FormDialog extends StatefulWidget {
   final String title;
   final List<String> labels, init;
-  final Set<int> nums;
-  const _FormDialog(this.title, this.labels, this.init, this.nums);
+  final Set<int> nums, phones;
+  const _FormDialog(this.title, this.labels, this.init, this.nums, this.phones);
   @override
   State<_FormDialog> createState() => _FormDialogState();
 }
@@ -513,8 +798,11 @@ class _FormDialogState extends State<_FormDialog> {
               child: TextField(
                 controller: cs[i],
                 autofocus: i == 0,
-                textCapitalization: widget.nums.contains(i) ? TextCapitalization.none : TextCapitalization.words,
-                keyboardType: widget.nums.contains(i) ? const TextInputType.numberWithOptions(decimal: true) : TextInputType.text,
+                textCapitalization:
+                    (widget.nums.contains(i) || widget.phones.contains(i)) ? TextCapitalization.none : TextCapitalization.words,
+                keyboardType: widget.phones.contains(i)
+                    ? TextInputType.phone
+                    : (widget.nums.contains(i) ? const TextInputType.numberWithOptions(decimal: true) : TextInputType.text),
                 decoration: deco(widget.labels[i]),
               ),
             ),
@@ -528,10 +816,11 @@ class _FormDialogState extends State<_FormDialog> {
   }
 }
 
-Future<List<String>?> form(BuildContext ctx, String title, List<String> labels, List<String> init, {Set<int> nums = const {}}) {
+Future<List<String>?> form(BuildContext ctx, String title, List<String> labels, List<String> init,
+    {Set<int> nums = const {}, Set<int> phones = const {}}) {
   return showDialog<List<String>>(
     context: ctx,
-    builder: (_) => _FormDialog(title, labels, init, nums),
+    builder: (_) => _FormDialog(title, labels, init, nums, phones),
   );
 }
 
@@ -607,7 +896,7 @@ class DukanApp extends StatelessWidget {
         appBarTheme: const AppBarTheme(backgroundColor: soft, foregroundColor: ink, elevation: 0, scrolledUnderElevation: 0, centerTitle: false),
         navigationBarTheme: NavigationBarThemeData(backgroundColor: paper, indicatorColor: const Color(0xFFEFE8D4), elevation: 0, height: 72, labelTextStyle: WidgetStateProperty.all(const TextStyle(fontSize: 13, fontWeight: FontWeight.w600))),
       ),
-      home: const Home(),
+      home: const PinGate(),
     );
   }
 }
@@ -646,6 +935,7 @@ class SellPage extends StatefulWidget {
 
 class _SellPageState extends State<SellPage> {
   final cart = <String, double>{};
+  final extraLines = <Line>[];
   String query = '';
 
   double get total {
@@ -654,7 +944,29 @@ class _SellPageState extends State<SellPage> {
       final i = store.itemById(e.key);
       if (i != null) t += i.price * e.value;
     }
+    for (final l in extraLines) {
+      t += l.amt;
+    }
     return r2(t);
+  }
+
+  bool get hasCart => cart.isNotEmpty || extraLines.isNotEmpty;
+
+  void clearCart() => setState(() {
+        cart.clear();
+        extraLines.clear();
+      });
+
+  Future<void> addLooseItem() async {
+    final r = await form(context, 'Khula samaan', ['Naam (optional)', 'Rakam (₹)'], ['Khula samaan', ''], nums: {1});
+    if (r == null) return;
+    final a = double.tryParse(r[1].replaceAll(',', '.')) ?? 0;
+    if (a <= 0) {
+      if (mounted) snack(context, 'Sahi rakam daalein.');
+      return;
+    }
+    final name = r[0].isEmpty ? 'Khula samaan' : r[0];
+    setState(() => extraLines.add(Line('', name, 1, r2(a), 0)));
   }
 
   Future<void> setQty(Item it) async {
@@ -707,32 +1019,25 @@ class _SellPageState extends State<SellPage> {
 
   Future<void> checkout([String? pre]) async {
     final t = total;
-    final choice = pre ?? await showModalBottomSheet<String>(
-      context: context,
-      backgroundColor: paper,
-      builder: (c) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(20),
-          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            const Text('Total', style: TextStyle(color: muted)),
-            Text(money(t), style: const TextStyle(fontSize: 34, fontWeight: FontWeight.w700)),
-            const SizedBox(height: 20),
-            FilledButton(style: bigBtn, onPressed: () => Navigator.pop(c, 'cash'), child: const Text('Paid')),
-            const SizedBox(height: 10),
-            OutlinedButton(style: bigOutline, onPressed: () => Navigator.pop(c, 'credit'), child: const Text('Udhaar (customer ke khate mein)')),
-          ]),
-        ),
-      ),
-    );
-    if (choice == null || !mounted) return;
+    final res = pre != null
+        ? _CheckoutResult(pre, 0)
+        : await showModalBottomSheet<_CheckoutResult>(
+            context: context,
+            isScrollControlled: true,
+            backgroundColor: paper,
+            builder: (_) => _CheckoutSheet(t, extraLines),
+          );
+    if (res == null || !mounted) return;
     String? cid;
-    if (choice == 'credit') {
+    if (res.pay == 'credit') {
       cid = await pickCustomer(context);
       if (cid == null || !mounted) return;
     }
-    final warns = store.recordSale(cart, cid);
-    setState(() => cart.clear());
-    snack(context, 'Sale saved  ${money(t)}${warns.isEmpty ? '' : '. Stock was low for ${warns.join(', ')}. Please update stock.'}');
+    final net = r2((t - res.discount).clamp(0.0, t));
+    final warns = store.recordSale(cart, cid, pay: res.pay, discount: res.discount, extraLines: List<Line>.from(extraLines));
+    clearCart();
+    final pLabel = res.pay == 'credit' ? 'Udhaar' : (res.pay == 'upi' ? 'UPI' : 'Cash');
+    snack(context, 'Bill save ho gaya ($pLabel)  ${money(net)}${warns.isEmpty ? '' : '. Stock kam tha: ${warns.join(', ')}. Stock update karein.'}');
   }
 
   Future<void> scanSell() async {
@@ -740,12 +1045,12 @@ class _SellPageState extends State<SellPage> {
       context,
       MaterialPageRoute(
         builder: (_) => ScanPage(
-          title: 'Scan items to sell',
+          title: 'Barcode scan karein',
           onCode: (code) {
             final it = store.itemByCode(code);
-            if (it == null) return ScanResult('Unknown barcode $code. Attach it from Items, menu, Scan barcode.', false);
+            if (it == null) return ScanResult('Barcode $code nahi mila. Stock tab mein jakar jodein.', false);
             setState(() => cart[it.id] = r3((cart[it.id] ?? 0) + 1));
-            return ScanResult('${it.name} added (${qty(cart[it.id]!)}).  Total ${money(total)}', true);
+            return ScanResult('${it.name} jud gaya (${qty(cart[it.id]!)}).  Total ${money(total)}', true);
           },
         ),
       ),
@@ -768,6 +1073,18 @@ class _SellPageState extends State<SellPage> {
     snack(context, r.msg);
   }
 
+  String cat = 'Sab';
+
+  static String _itemCat(String name) {
+    final low = name.toLowerCase();
+    for (final g in catalog) {
+      for (final n in g.items) {
+        if (n.toLowerCase() == low) return g.title;
+      }
+    }
+    return 'Baaki';
+  }
+
   @override
   Widget build(BuildContext context) {
     return SafeArea(
@@ -778,7 +1095,19 @@ class _SellPageState extends State<SellPage> {
           final sum = today.fold(0.0, (s, x) => s + x.amt);
           final profit = today.fold(0.0, (s, x) => s + x.profit);
           final fq = store.freq();
-          final list = store.items.where((i) => i.name.toLowerCase().contains(query.toLowerCase())).toList()
+          final catMap = <String, String>{for (final i in store.items) i.id: _itemCat(i.name)};
+          final cats = <String>{'Sab', if (fq.isNotEmpty) 'Top'};
+          for (final c in catMap.values) {
+            cats.add(c);
+          }
+          if (!cats.contains(cat)) cat = 'Sab';
+          final qLow = query.trim().toLowerCase();
+          final list = store.items.where((i) {
+            if (qLow.isNotEmpty && !i.name.toLowerCase().contains(qLow)) return false;
+            if (cat == 'Top') return (fq[i.id] ?? 0) > 0;
+            if (cat != 'Sab') return catMap[i.id] == cat;
+            return true;
+          }).toList()
             ..sort((a, b) {
               final c = (fq[b.id] ?? 0).compareTo(fq[a.id] ?? 0);
               return c != 0 ? c : a.name.toLowerCase().compareTo(b.name.toLowerCase());
@@ -809,35 +1138,79 @@ class _SellPageState extends State<SellPage> {
             const SizedBox(height: 6),
             const LowBanner(),
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20),
+              padding: const EdgeInsets.symmetric(horizontal: 16),
               child: Row(children: [
                 Expanded(child: TextField(onChanged: (v) => setState(() => query = v), decoration: deco('Item dhundo', prefix: const Icon(Icons.search)))),
-                const SizedBox(width: 8),
+                const SizedBox(width: 6),
+                IconButton.outlined(
+                  onPressed: addLooseItem,
+                  tooltip: 'Khula samaan',
+                  style: IconButton.styleFrom(minimumSize: const Size(48, 48), side: const BorderSide(color: line)),
+                  icon: const Icon(Icons.post_add),
+                ),
+                const SizedBox(width: 4),
                 IconButton.outlined(
                   onPressed: scanSell,
-                  tooltip: 'Scan barcode',
-                  style: IconButton.styleFrom(minimumSize: const Size(52, 52), side: const BorderSide(color: line)),
+                  tooltip: 'Barcode scan',
+                  style: IconButton.styleFrom(minimumSize: const Size(48, 48), side: const BorderSide(color: line)),
                   icon: const Icon(Icons.qr_code_scanner),
                 ),
                 const SizedBox(width: 4),
                 IconButton.outlined(
                   onPressed: voiceSell,
-                  tooltip: 'Voice entry',
-                  style: IconButton.styleFrom(minimumSize: const Size(52, 52), side: const BorderSide(color: line)),
+                  tooltip: 'Bol kar likho',
+                  style: IconButton.styleFrom(minimumSize: const Size(48, 48), side: const BorderSide(color: line)),
                   icon: const Icon(Icons.mic_none),
                 ),
               ]),
             ),
-            const SizedBox(height: 8),
+            if (store.items.isNotEmpty && cats.length > 2)
+              SizedBox(
+                height: 46,
+                child: ListView(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.fromLTRB(16, 6, 16, 2),
+                  children: [
+                    for (final c in cats)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 6),
+                        child: ChoiceChip(
+                          label: Text(c),
+                          selected: cat == c,
+                          onSelected: (_) => setState(() => cat = c),
+                        ),
+                      ),
+                  ],
+                ),
+              )
+            else
+              const SizedBox(height: 8),
             Expanded(
-              child: list.isEmpty
-                  ? const Empty('No items yet', 'Go to the Items tab and add items from the ready list, then sell from here.')
-                  : ListView.separated(
-                      itemCount: list.length,
-                      separatorBuilder: (_, __) => const SizedBox.shrink(),
-                      itemBuilder: (_, k) {
-                        final it = list[k];
-                        return InkWell(
+              child: list.isEmpty && extraLines.isEmpty
+                  ? Empty(
+                      store.items.isEmpty ? 'Abhi koi item nahi' : 'Koi item nahi mila',
+                      store.items.isEmpty ? 'Stock tab mein jakar ready list se item jodo, phir yahan se becho.' : 'Search ya category badal kar dekho.',
+                    )
+                  : ListView(children: [
+                      if (extraLines.isNotEmpty)
+                        for (var idx = 0; idx < extraLines.length; idx++)
+                          Container(
+                            margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                            padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
+                            decoration: BoxDecoration(color: mist, borderRadius: BorderRadius.circular(18), border: Border.all(color: line)),
+                            child: Row(children: [
+                              const Icon(Icons.shopping_bag_outlined, color: muted),
+                              const SizedBox(width: 10),
+                              Expanded(child: Text(extraLines[idx].name, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600))),
+                              Text(money(extraLines[idx].amt), style: const TextStyle(fontWeight: FontWeight.w700)),
+                              IconButton(
+                                onPressed: () => setState(() => extraLines.removeAt(idx)),
+                                icon: const Icon(Icons.close, size: 18, color: muted),
+                              ),
+                            ]),
+                          ),
+                      for (final it in list)
+                        InkWell(
                           onTap: (cart[it.id] ?? 0) == 0 ? () => setState(() => cart[it.id] = 1) : null,
                           child: Container(
                             margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 5),
@@ -849,30 +1222,140 @@ class _SellPageState extends State<SellPage> {
                               Expanded(
                                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                                   Text(it.name, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
-                                  Text(it.track ? '${money(it.price)}  ${it.stockText}' : money(it.price),
-                                      style: TextStyle(color: it.isLow ? warn : muted, fontWeight: FontWeight.w600)),
+                                  Text(
+                                    '${money(it.price)}${it.unit.isEmpty ? '' : '/${it.unit}'}${it.track ? '  ${it.stockText}' : ''}',
+                                    style: TextStyle(color: it.isLow ? warn : muted, fontWeight: FontWeight.w600),
+                                  ),
+                                  if (it.isExpiringSoon)
+                                    Text(it.expiryText, style: const TextStyle(color: warn, fontSize: 12, fontWeight: FontWeight.w700)),
                                 ]),
                               ),
                               stepper(it),
                             ]),
                           ),
-                        );
-                      },
-                    ),
+                        ),
+                    ]),
             ),
-            if (cart.isNotEmpty)
+            if (hasCart)
               Container(
                 padding: const EdgeInsets.fromLTRB(8, 10, 12, 10),
                 decoration: const BoxDecoration(color: paper, border: Border(top: BorderSide(color: line))),
                 child: Row(children: [
-                  IconButton(onPressed: () => setState(() => cart.clear()), icon: const Icon(Icons.close), tooltip: 'Cart khali karo'),
-                  Expanded(child: FilledButton(style: FilledButton.styleFrom(backgroundColor: ink, foregroundColor: paper, minimumSize: const Size.fromHeight(54), shape: const StadiumBorder(), textStyle: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)), onPressed: () => checkout('cash'), child: Text('Paid  ${money(total)}'))),
+                  IconButton(onPressed: clearCart, icon: const Icon(Icons.close), tooltip: 'Cart khali karo'),
+                  Expanded(
+                    child: FilledButton(
+                      style: FilledButton.styleFrom(backgroundColor: ink, foregroundColor: paper, minimumSize: const Size.fromHeight(54), shape: const StadiumBorder(), textStyle: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+                      onPressed: () => checkout(),
+                      child: Text('Bill  ${money(total)}'),
+                    ),
+                  ),
                   const SizedBox(width: 8),
-                  Expanded(child: OutlinedButton(style: OutlinedButton.styleFrom(foregroundColor: warn, side: const BorderSide(color: warn, width: 1.5), minimumSize: const Size.fromHeight(54), shape: const StadiumBorder(), textStyle: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)), onPressed: () => checkout('credit'), child: const Text('Udhaar'))),
+                  OutlinedButton(
+                    style: OutlinedButton.styleFrom(foregroundColor: warn, side: const BorderSide(color: warn, width: 1.5), minimumSize: const Size(98, 54), shape: const StadiumBorder(), textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+                    onPressed: () => checkout('credit'),
+                    child: const Text('Udhaar'),
+                  ),
                 ]),
               ),
           ]);
         },
+      ),
+    );
+  }
+}
+
+class _CheckoutResult {
+  final String pay;
+  final double discount;
+  const _CheckoutResult(this.pay, this.discount);
+}
+
+class _CheckoutSheet extends StatefulWidget {
+  final double total;
+  final List<Line> extraLines;
+  const _CheckoutSheet(this.total, this.extraLines);
+  @override
+  State<_CheckoutSheet> createState() => _CheckoutSheetState();
+}
+
+class _CheckoutSheetState extends State<_CheckoutSheet> {
+  final discCtl = TextEditingController();
+
+  @override
+  void dispose() {
+    discCtl.dispose();
+    super.dispose();
+  }
+
+  double get discount => (double.tryParse(discCtl.text.trim().replaceAll(',', '.')) ?? 0).clamp(0.0, widget.total);
+  double get net => r2(widget.total - discount);
+
+  String get upiLink {
+    final pa = Uri.encodeComponent(store.shopUpi);
+    final pn = Uri.encodeComponent(store.shopName.isEmpty ? 'Dukan' : store.shopName);
+    return 'upi://pay?pa=$pa&pn=$pn&am=${net.toStringAsFixed(2)}&cu=INR';
+  }
+
+  Future<void> copyUpiLink() async {
+    await Clipboard.setData(ClipboardData(text: upiLink));
+    if (mounted) snack(context, 'UPI payment link (${money(net)}) copy ho gaya!');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+      child: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            const Text('Bill Total', style: TextStyle(color: muted)),
+            Text(money(net), style: const TextStyle(fontFamily: serif, fontSize: 38, fontWeight: FontWeight.w800)),
+            if (discount > 0) Text('Subtotal ${money(widget.total)}  -  Chhoot ${money(discount)}', style: const TextStyle(color: muted)),
+            const SizedBox(height: 12),
+            TextField(
+              controller: discCtl,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              onChanged: (_) => setState(() {}),
+              decoration: deco('Discount / chhoot ₹ (optional)'),
+            ),
+            if (store.shopUpi.isNotEmpty && net > 0) ...[
+              const SizedBox(height: 10),
+              OutlinedButton.icon(
+                style: bigOutline,
+                onPressed: copyUpiLink,
+                icon: const Icon(Icons.qr_code_2, size: 20),
+                label: Text('UPI link copy (${store.shopUpi})'),
+              ),
+            ],
+            const SizedBox(height: 14),
+            Row(children: [
+              Expanded(
+                child: FilledButton.icon(
+                  style: bigBtn,
+                  onPressed: () => Navigator.pop(context, _CheckoutResult('cash', discount)),
+                  icon: const Icon(Icons.payments_outlined, size: 20),
+                  label: const Text('Cash'),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: FilledButton.icon(
+                  style: FilledButton.styleFrom(backgroundColor: goodC, foregroundColor: paper, minimumSize: const Size.fromHeight(54), shape: const StadiumBorder(), textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+                  onPressed: () => Navigator.pop(context, _CheckoutResult('upi', discount)),
+                  icon: const Icon(Icons.qr_code_2, size: 20),
+                  label: const Text('UPI / Online'),
+                ),
+              ),
+            ]),
+            const SizedBox(height: 10),
+            OutlinedButton(
+              style: bigOutline,
+              onPressed: () => Navigator.pop(context, _CheckoutResult('credit', discount)),
+              child: const Text('Udhaar (customer ke khate mein)'),
+            ),
+          ]),
+        ),
       ),
     );
   }
@@ -996,7 +1479,8 @@ class _QtySheetState extends State<_QtySheet> {
 }
 
 class TodaySalesPage extends StatelessWidget {
-  const TodaySalesPage({super.key});
+  final DateTime? day;
+  const TodaySalesPage({super.key, this.day});
 
   Future<void> undo(BuildContext context, Sale s) async {
     final ok = await confirm(
@@ -1011,15 +1495,86 @@ class TodaySalesPage extends StatelessWidget {
     snack(context, miss > 0 ? 'Bikri hata di. Kuch item nahi mile, unka stock wapas nahi juda.' : 'Bikri hata di. Stock wapas jud gaya.');
   }
 
+  Future<void> openBill(BuildContext context, Sale s) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: paper,
+      builder: (c) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: ListenableBuilder(
+            listenable: store,
+            builder: (context, _) {
+              final cur = store.sales.where((x) => x.id == s.id).firstOrNull;
+              if (cur == null) return const SizedBox.shrink();
+              return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Text('Bill - ${money(cur.amt)}', style: const TextStyle(fontFamily: serif, fontSize: 24, fontWeight: FontWeight.w800)),
+                Text('${timeText(cur.t)}  ${cur.payLabel}', style: const TextStyle(color: muted)),
+                const SizedBox(height: 12),
+                for (var i = 0; i < cur.lines.length; i++)
+                  Container(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    decoration: const BoxDecoration(border: Border(top: BorderSide(color: line))),
+                    child: Row(children: [
+                      Expanded(child: Text('${cur.lines[i].name} x${qty(cur.lines[i].q)}')),
+                      Text(money(cur.lines[i].amt), style: const TextStyle(fontWeight: FontWeight.w600)),
+                      const SizedBox(width: 8),
+                      TextButton(
+                        onPressed: () async {
+                          final lineName = cur.lines[i].name;
+                          final ok = await confirm(
+                            context,
+                            '$lineName wapas lein?',
+                            'Stock wapas jud jayega aur bill amount ghat jayega.',
+                            ok: 'Wapas lo',
+                          );
+                          if (!ok) return;
+                          final last = cur.lines.length == 1;
+                          final stockOk = store.returnSaleLine(cur, i);
+                          if (last && c.mounted) Navigator.pop(c);
+                          if (context.mounted) {
+                            snack(context, stockOk ? '$lineName wapas ho gaya.' : '$lineName wapas ho gaya (item stock se hat chuka tha).');
+                          }
+                        },
+                        child: const Text('Wapas', style: TextStyle(color: warn)),
+                      ),
+                    ]),
+                  ),
+                const SizedBox(height: 12),
+                Row(children: [
+                  Expanded(child: OutlinedButton(style: bigOutline, onPressed: () => sendBill(context, cur), child: const Text('Bill bhejo'))),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: FilledButton(
+                      style: FilledButton.styleFrom(backgroundColor: warn, foregroundColor: paper, minimumSize: const Size.fromHeight(50), shape: const StadiumBorder()),
+                      onPressed: () async {
+                        Navigator.pop(c);
+                        await undo(context, cur);
+                      },
+                      child: const Text('Pura undo'),
+                    ),
+                  ),
+                ]),
+              ]);
+            },
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final target = day ?? DateTime.now();
+    final isNow = sameDay(DateTime.now().millisecondsSinceEpoch, target);
+    final titleText = isNow ? 'Aaj ki bikri' : '${dateText(target.millisecondsSinceEpoch)} ki bikri';
     return Scaffold(
-      appBar: AppBar(title: const Text('Aaj ki bikri', style: TextStyle(fontWeight: FontWeight.w700))),
+      appBar: AppBar(title: Text(titleText, style: const TextStyle(fontWeight: FontWeight.w700))),
       body: ListenableBuilder(
         listenable: store,
         builder: (context, _) {
-          final list = store.todaySales.reversed.toList();
-          if (list.isEmpty) return const Empty('Aaj abhi koi bikri nahi', 'Jo bikri karoge woh yahan dikhegi.');
+          final list = store.salesForDay(target).reversed.toList();
+          if (list.isEmpty) return Empty(isNow ? 'Aaj abhi koi bikri nahi' : 'Is din koi bikri nahi hui', 'Jo bikri hogi woh yahan dikhegi.');
           return ListView.separated(
             padding: const EdgeInsets.symmetric(vertical: 8),
             itemCount: list.length,
@@ -1027,26 +1582,30 @@ class TodaySalesPage extends StatelessWidget {
             itemBuilder: (_, k) {
               final s = list[k];
               final cn = store.custName(s.cid);
-              return Padding(
-                padding: const EdgeInsets.fromLTRB(20, 12, 8, 12),
-                child: Row(children: [
-                  Expanded(
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text(s.summary, style: const TextStyle(fontWeight: FontWeight.w600)),
-                      Text('${timeText(s.t)}  ${s.cid != null ? 'Udhaar${cn.isEmpty ? '' : ' - $cn'}' : 'Paid'}', style: const TextStyle(color: muted)),
-                    ]),
-                  ),
-                  Text(money(s.amt), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
-                  IconButton(
-                    onPressed: () => sendBill(context, s),
-                    icon: const Icon(Icons.share_outlined, size: 20, color: brand),
-                    tooltip: 'Bill bhejo',
-                  ),
-                  if (s.canUndo)
-                    TextButton(onPressed: () => undo(context, s), child: const Text('Undo', style: TextStyle(color: warn)))
-                  else
-                    const SizedBox(width: 8),
-                ]),
+              final meta = '${timeText(s.t)}  ${s.payLabel}${cn.isEmpty ? '' : ' - $cn'}${s.discount > 0 ? '  |  Chhoot ${money(s.discount)}' : ''}';
+              return InkWell(
+                onTap: s.lines.isNotEmpty ? () => openBill(context, s) : null,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 12, 8, 12),
+                  child: Row(children: [
+                    Expanded(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text(s.summary, style: const TextStyle(fontWeight: FontWeight.w600)),
+                        Text(meta, style: TextStyle(color: s.isUpi ? goodC : muted)),
+                      ]),
+                    ),
+                    Text(money(s.amt), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+                    IconButton(
+                      onPressed: () => sendBill(context, s),
+                      icon: const Icon(Icons.share_outlined, size: 20, color: brand),
+                      tooltip: 'Bill bhejo',
+                    ),
+                    if (s.canUndo)
+                      TextButton(onPressed: () => undo(context, s), child: const Text('Undo', style: TextStyle(color: warn)))
+                    else
+                      const SizedBox(width: 8),
+                  ]),
+                ),
               );
             },
           );
@@ -1122,12 +1681,23 @@ class _PickCustState extends State<PickCust> {
   }
 }
 
-class KhataPage extends StatelessWidget {
+class KhataPage extends StatefulWidget {
   const KhataPage({super.key});
+  @override
+  State<KhataPage> createState() => _KhataPageState();
+}
+
+class _KhataPageState extends State<KhataPage> {
+  String query = '';
+  bool onlyDue = false;
 
   Future<void> add(BuildContext context) async {
-    final r = await form(context, 'New customer', ['Name', 'Phone (optional)'], ['', ''], nums: {1});
-    if (r == null || r[0].isEmpty) return;
+    final r = await form(context, 'Naya customer', ['Naam', 'Phone (optional)'], ['', ''], phones: {1});
+    if (r == null) return;
+    if (r[0].isEmpty) {
+      if (context.mounted) snack(context, 'Customer ka naam daalein.');
+      return;
+    }
     store.addCust(r[0], r[1]);
   }
 
@@ -1137,11 +1707,26 @@ class KhataPage extends StatelessWidget {
       child: ListenableBuilder(
         listenable: store,
         builder: (context, _) {
-          final list = [...store.custs]..sort((a, b) => store.balance(b.id).compareTo(store.balance(a.id)));
+          final bals = store.balances();
+          double dueSum = 0, advSum = 0;
+          for (final c in store.custs) {
+            final b = bals[c.id] ?? 0;
+            if (b > 0) dueSum += b;
+            if (b < 0) advSum += -b;
+          }
+          dueSum = r2(dueSum);
+          advSum = r2(advSum);
+          final q = query.trim().toLowerCase();
+          final list = store.custs.where((c) {
+            if (onlyDue && (bals[c.id] ?? 0) <= 0.004) return false;
+            if (q.isEmpty) return true;
+            return c.name.toLowerCase().contains(q) || c.phone.contains(q);
+          }).toList()
+            ..sort((a, b) => (bals[b.id] ?? 0).compareTo(bals[a.id] ?? 0));
           return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             header('Khata', trailing: FilledButton.icon(onPressed: () => add(context), icon: const Icon(Icons.add, size: 18), label: const Text('Customer'))),
             Padding(
-              padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 10),
               child: Container(
                 width: double.infinity,
                 padding: const EdgeInsets.all(20),
@@ -1149,33 +1734,66 @@ class KhataPage extends StatelessWidget {
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   const Text('Aapko milega', style: TextStyle(color: muted)),
                   const SizedBox(height: 4),
-                  Text(money(store.totalDue), style: TextStyle(fontFamily: serif, fontSize: 36, fontWeight: FontWeight.w800, color: store.totalDue > 0 ? warn : ink)),
+                  Text(money(dueSum), style: TextStyle(fontFamily: serif, fontSize: 36, fontWeight: FontWeight.w800, color: dueSum > 0 ? warn : ink)),
+                  if (advSum > 0.004)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Text('Advance jama: ${money(advSum)}', style: const TextStyle(color: goodC, fontWeight: FontWeight.w600)),
+                    ),
                 ]),
               ),
             ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
               child: Row(children: [
                 Expanded(
                   child: OutlinedButton(
                     style: bigOutline,
                     onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const RemindPage())),
-                    child: const Text('Reminders'),
+                    child: const Text('Yaad dilao'),
                   ),
                 ),
-                const SizedBox(width: 10),
+                const SizedBox(width: 8),
                 Expanded(child: OutlinedButton(style: bigOutline, onPressed: () => matchUpi(context), child: const Text('Match UPI'))),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: OutlinedButton(
+                    style: bigOutline,
+                    onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SuppliersPage())),
+                    child: const Text('Thok'),
+                  ),
+                ),
+              ]),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 6),
+              child: Row(children: [
+                Expanded(
+                  child: TextField(
+                    onChanged: (v) => setState(() => query = v),
+                    decoration: deco('Customer dhundo', prefix: const Icon(Icons.search)),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                ChoiceChip(
+                  label: const Text('Baaki'),
+                  selected: onlyDue,
+                  onSelected: (v) => setState(() => onlyDue = v),
+                ),
               ]),
             ),
             Expanded(
               child: list.isEmpty
-                  ? const Empty('No customers yet', 'Add a customer to start tracking credit.')
+                  ? Empty(
+                      store.custs.isEmpty ? 'Abhi koi customer nahi' : 'Koi customer nahi mila',
+                      store.custs.isEmpty ? 'Customer jodo aur udhaar/jama track karo.' : 'Search ya filter badal kar dekho.',
+                    )
                   : ListView.separated(
                       itemCount: list.length,
                       separatorBuilder: (_, __) => const SizedBox.shrink(),
                       itemBuilder: (_, k) {
                         final c = list[k];
-                        final b = store.balance(c.id);
+                        final b = bals[c.id] ?? 0;
                         return InkWell(
                           onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => CustPage(c.id))),
                           child: Container(
@@ -1211,37 +1829,46 @@ class CustPage extends StatelessWidget {
   const CustPage(this.id, {super.key});
 
   Future<void> entry(BuildContext context, bool credit) async {
-    final r = await form(context, credit ? 'Gave credit' : 'Payment received', ['Amount', 'Note (optional)'], ['', ''], nums: {0});
+    final r = await form(context, credit ? 'Udhaar diya' : 'Jama hua', ['Rakam (₹)', 'Note (optional)'], ['', ''], nums: {0});
     if (r == null) return;
     final a = double.tryParse(r[0].replaceAll(',', '.')) ?? 0;
-    if (a <= 0) return;
+    if (a <= 0) {
+      if (context.mounted) snack(context, 'Sahi rakam daalein.');
+      return;
+    }
     store.addEntry(id, credit, a, r[1]);
   }
 
   Future<void> removeEntry(BuildContext context, Entry e) async {
-    final ok = await confirm(context, 'Remove this entry?', '${e.credit ? 'Credit given' : 'Payment received'} ${money(e.amt)}');
+    final ok = await confirm(context, 'Ye entry hatayein?', '${e.credit ? 'Udhaar diya' : 'Jama hua'} ${money(e.amt)}', ok: 'Hatao');
     if (ok) store.deleteEntry(e);
   }
 
   Future<void> menu(BuildContext context, Cust cu, String v) async {
     if (v == 'edit') {
-      final r = await form(context, 'Edit customer', ['Name', 'Phone (optional)'], [cu.name, cu.phone], nums: {1});
-      if (r == null || r[0].isEmpty) return;
+      final r = await form(context, 'Customer edit karo', ['Naam', 'Phone (optional)'], [cu.name, cu.phone], phones: {1});
+      if (r == null) return;
+      if (r[0].isEmpty) {
+        if (context.mounted) snack(context, 'Naam khali nahi ho sakta.');
+        return;
+      }
       cu.name = r[0];
       cu.phone = r[1];
       store.save();
     } else if (v == 'remind') {
-      final b = store.balance(cu.id);
-      await Clipboard.setData(ClipboardData(text: 'Hello ${cu.name}, your pending balance at our shop is ${money(b)}. Please pay when you can. Thank you.'));
+      await Clipboard.setData(ClipboardData(text: remindText(cu)));
       if (!context.mounted) return;
-      snack(context, 'Reminder copied. Paste it in WhatsApp or SMS.');
+      snack(context, 'Reminder copy ho gaya. WhatsApp ya SMS mein paste karein.');
+    } else if (v == 'stmt') {
+      await sendStatement(context, cu);
     } else if (v == 'del') {
       final b = store.balance(cu.id);
       final n = store.ledger.where((e) => e.cid == cu.id).length;
       final ok = await confirm(
         context,
-        'Delete ${cu.name}?',
-        '${b > 0.004 ? 'They still owe ${money(b)}. ' : ''}All $n credit entries will be removed.',
+        '${cu.name} ko hatayein?',
+        '${b > 0.004 ? 'Inka ${money(b)} baaki hai. ' : ''}Saari $n entries hat jayengi.',
+        ok: 'Hatao',
       );
       if (!ok) return;
       store.deleteCust(cu.id);
@@ -1267,8 +1894,9 @@ class CustPage extends StatelessWidget {
                 onSelected: (v) => menu(context, cu, v),
                 itemBuilder: (_) => [
                   const PopupMenuItem(value: 'edit', child: Text('Edit customer')),
-                  if (bal > 0) const PopupMenuItem(value: 'remind', child: Text('Copy reminder message')),
-                  const PopupMenuItem(value: 'del', child: Text('Delete customer')),
+                  const PopupMenuItem(value: 'stmt', child: Text('Pura hisaab bhejo (WhatsApp)')),
+                  if (bal > 0) const PopupMenuItem(value: 'remind', child: Text('Reminder copy karo')),
+                  const PopupMenuItem(value: 'del', child: Text('Customer hatao')),
                 ],
               ),
             ],
@@ -1278,30 +1906,30 @@ class CustPage extends StatelessWidget {
               padding: const EdgeInsets.all(24),
               decoration: BoxDecoration(color: mist, borderRadius: BorderRadius.circular(20)),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                const Text('Balance due', style: TextStyle(color: muted)),
+                Text(bal < 0 ? 'Advance jama' : 'Baaki rakam', style: const TextStyle(color: muted)),
                 const SizedBox(height: 4),
-                Text(money(bal), style: const TextStyle(fontFamily: serif, fontSize: 42, fontWeight: FontWeight.w800)),
+                Text(money(bal.abs()), style: TextStyle(fontFamily: serif, fontSize: 42, fontWeight: FontWeight.w800, color: bal > 0 ? warn : (bal < 0 ? goodC : ink))),
                 if (cu.phone.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6), child: Text(cu.phone, style: const TextStyle(color: muted))),
               ]),
             ),
             const SizedBox(height: 16),
             Row(children: [
-              Expanded(child: OutlinedButton(style: bigOutline, onPressed: () => entry(context, true), child: const Text('Gave credit'))),
+              Expanded(child: OutlinedButton(style: bigOutline, onPressed: () => entry(context, true), child: const Text('Udhaar diya'))),
               const SizedBox(width: 10),
-              Expanded(child: FilledButton(style: bigBtn, onPressed: () => entry(context, false), child: const Text('Received'))),
+              Expanded(child: FilledButton(style: bigBtn, onPressed: () => entry(context, false), child: const Text('Jama hua'))),
             ]),
             if (bal > 0.004 && cu.phone.isNotEmpty) ...[
               const SizedBox(height: 10),
               Row(children: [
-                Expanded(child: OutlinedButton(style: bigOutline, onPressed: () => sendReminder(context, cu), child: const Text('WhatsApp reminder'))),
+                Expanded(child: OutlinedButton(style: bigOutline, onPressed: () => sendReminder(context, cu), child: const Text('WhatsApp yaad dilao'))),
                 const SizedBox(width: 10),
                 OutlinedButton(style: bigOutline, onPressed: () => sendReminder(context, cu, sms: true), child: const Text('SMS')),
               ]),
             ],
             const SizedBox(height: 24),
-            const Text('History', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+            const Text('Hisaab history', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
             const SizedBox(height: 8),
-            if (hist.isEmpty) const Padding(padding: EdgeInsets.only(top: 12), child: Text('No entries yet.', style: TextStyle(color: muted))),
+            if (hist.isEmpty) const Padding(padding: EdgeInsets.only(top: 12), child: Text('Abhi koi entry nahi.', style: TextStyle(color: muted))),
             for (final e in hist)
               Container(
                 padding: const EdgeInsets.symmetric(vertical: 10),
@@ -1309,13 +1937,13 @@ class CustPage extends StatelessWidget {
                 child: Row(children: [
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text(e.credit ? 'Credit given' : 'Payment received', style: const TextStyle(fontWeight: FontWeight.w600)),
+                      Text(e.credit ? 'Udhaar diya' : 'Jama hua', style: const TextStyle(fontWeight: FontWeight.w600)),
                       Text(e.note.isEmpty ? dateText(e.t) : '${dateText(e.t)}  ${e.note}', style: const TextStyle(color: muted)),
                     ]),
                   ),
-                  Text('${e.credit ? '+' : '-'}${money(e.amt)}', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: e.credit ? warn : ink)),
+                  Text('${e.credit ? '+' : '-'}${money(e.amt)}', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: e.credit ? warn : goodC)),
                   if (e.sid == null)
-                    IconButton(onPressed: () => removeEntry(context, e), icon: const Icon(Icons.close, size: 18, color: muted), tooltip: 'Remove entry')
+                    IconButton(onPressed: () => removeEntry(context, e), icon: const Icon(Icons.close, size: 18, color: muted), tooltip: 'Entry hatao')
                   else
                     const SizedBox(width: 12),
                 ]),
@@ -1339,30 +1967,36 @@ class _ItemsPageState extends State<ItemsPage> {
   Future<void> edit(Item? it) async {
     final r = await form(
       context,
-      it == null ? 'New item' : 'Edit item',
-      ['Name', 'Selling price', 'Cost price (optional)', 'Stock (leave empty to not track)', 'Low stock alert at'],
+      it == null ? 'Naya item' : 'Item edit karo',
+      ['Naam', 'Bikri rate (₹)', 'Kharid rate (optional)', 'Stock (khali = nahi ginna)', 'Kam stock alert', 'Unit (kg, gm, ltr, pkt, pcs)'],
       [
         it?.name ?? '',
         it == null ? '' : qty(it.price),
         (it == null || it.cost <= 0) ? '' : qty(it.cost),
         (it == null || !it.track) ? '' : qty(it.stock),
         it == null ? '3' : qty(it.low),
+        it?.unit ?? '',
       ],
       nums: {1, 2, 3, 4},
     );
-    if (r == null || r[0].isEmpty) return;
+    if (r == null) return;
+    if (r[0].isEmpty) {
+      if (mounted) snack(context, 'Item ka naam daalein.');
+      return;
+    }
     double parseN(String s) => double.tryParse(s.replaceAll(',', '.')) ?? 0;
     final price = parseN(r[1]);
     if (price <= 0) {
-      if (mounted) snack(context, 'Enter a selling price.');
+      if (mounted) snack(context, 'Sahi bikri rate daalein.');
       return;
     }
     final cost = parseN(r[2]).clamp(0.0, double.infinity);
     final tracked = r[3].isNotEmpty;
     final stock = tracked ? parseN(r[3]).clamp(0.0, double.infinity) : 0.0;
     final low = r[4].isEmpty ? 3.0 : parseN(r[4]).clamp(0.0, double.infinity);
+    final unit = r[5].trim();
     if (it == null) {
-      store.items.add(Item(newId(), r[0], price, cost, stock, track: tracked, low: low));
+      store.items.add(Item(newId(), r[0], price, cost, stock, track: tracked, low: low, unit: unit));
     } else {
       it.name = r[0];
       it.price = price;
@@ -1370,6 +2004,7 @@ class _ItemsPageState extends State<ItemsPage> {
       it.track = tracked;
       it.stock = stock;
       it.low = low;
+      it.unit = unit;
     }
     store.save();
   }
@@ -1379,25 +2014,28 @@ class _ItemsPageState extends State<ItemsPage> {
       context,
       MaterialPageRoute(
         builder: (_) => ScanPage(
-          title: 'Scan barcode for ${it.name}',
+          title: '${it.name} ka barcode scan karein',
           onCode: (code) {
             final other = store.itemByCode(code);
-            if (other != null && other.id != it.id) return ScanResult('Already used by ${other.name}', false);
+            if (other != null && other.id != it.id) return ScanResult('Ye barcode ${other.name} par pehle se laga hai', false);
             it.code = code;
             store.save();
-            return const ScanResult('Saved', true, close: true);
+            return const ScanResult('Save ho gaya', true, close: true);
           },
         ),
       ),
     );
-    if (mounted && it.code.isNotEmpty) snack(context, 'Barcode saved for ${it.name}');
+    if (mounted && it.code.isNotEmpty) snack(context, '${it.name} ka barcode save ho gaya.');
   }
 
   Future<void> restock(Item it) async {
-    final r = await form(context, 'Add stock  ${it.name}', ['Quantity to add'], [''], nums: {0});
+    final r = await form(context, 'Stock jodo - ${it.name}', ['Kitna aaya?${it.unit.isEmpty ? '' : ' (${it.unit})'}'], [''], nums: {0});
     if (r == null) return;
     final n = double.tryParse(r[0].replaceAll(',', '.')) ?? 0;
-    if (n <= 0) return;
+    if (n <= 0) {
+      if (mounted) snack(context, 'Sahi matra daalein.');
+      return;
+    }
     if (!it.track) {
       it.track = true;
       it.stock = 0;
@@ -1459,7 +2097,9 @@ class _ItemsPageState extends State<ItemsPage> {
                             Expanded(
                               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                                 Text(it.name, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
-                                Text('${money(it.price)}  ${it.stockText}', style: TextStyle(color: it.isLow ? warn : muted)),
+                                Text('${money(it.price)}${it.unit.isEmpty ? '' : '/${it.unit}'}  ${it.stockText}', style: TextStyle(color: it.isLow ? warn : muted)),
+                                if (it.expiryText.isNotEmpty)
+                                  Text(it.expiryText, style: TextStyle(color: it.isExpiringSoon ? warn : muted, fontSize: 12, fontWeight: it.isExpiringSoon ? FontWeight.w700 : FontWeight.normal)),
                                 if (it.code.isNotEmpty) Text('Barcode ${it.code}', style: const TextStyle(color: muted, fontSize: 12)),
                               ]),
                             ),
@@ -1609,11 +2249,58 @@ class ReportPage extends StatelessWidget {
         child: Text(t, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
       );
 
+  Future<void> editSettings(BuildContext context) async {
+    final r = await form(
+      context,
+      'Dukaan ki jaankari',
+      ['Dukaan ka naam', 'Phone (optional)', 'Address (optional)', 'UPI ID (optional)', 'App PIN (4 digit, khali = off)'],
+      [store.shopName, store.shopPhone, store.shopAddress, store.shopUpi, store.appPin],
+      phones: {1, 4},
+    );
+    if (r == null) return;
+    final pin = r[4].replaceAll(RegExp(r'[^0-9]'), '');
+    if (r[4].isNotEmpty && pin.length != 4) {
+      if (context.mounted) snack(context, 'PIN 4 ank (digits) ka hona chahiye, ya khali chhod dein.');
+      return;
+    }
+    store.updateSettings(name: r[0], phone: r[1], address: r[2], upi: r[3], pin: pin);
+    if (context.mounted) snack(context, 'Dukaan ki jaankari save ho gayi.');
+  }
+
+  Future<void> exportCsv(BuildContext context) async {
+    final b = StringBuffer('Type,Date,Details,Payment,Amount,Profit/Note\n');
+    String esc(String s) => '"${s.replaceAll('"', '""')}"';
+    for (final s in store.sales) {
+      b.writeln('Sale,${dateText(s.t)} ${timeText(s.t)},${esc(s.summary)},${s.payLabel},${s.amt.toStringAsFixed(2)},${s.profit.toStringAsFixed(2)}');
+    }
+    for (final e in store.expenses) {
+      b.writeln('Expense,${dateText(e.t)} ${timeText(e.t)},${esc(e.note)},Cash,${e.amt.toStringAsFixed(2)},');
+    }
+    await Clipboard.setData(ClipboardData(text: b.toString()));
+    if (context.mounted) snack(context, 'CSV report copy ho gaya. Excel / Google Sheets mein paste karein.');
+  }
+
+  Future<void> addExp(BuildContext context) async {
+    final r = await form(context, 'Kharcha likhein', ['Rakam (₹)', 'Kis cheez ka? (bijli, kiraya, maal...)'], ['', ''], nums: {0});
+    if (r == null) return;
+    final a = double.tryParse(r[0].replaceAll(',', '.')) ?? 0;
+    if (a <= 0) {
+      if (context.mounted) snack(context, 'Sahi rakam daalein.');
+      return;
+    }
+    store.addExpense(a, r[1].isEmpty ? 'Kharcha' : r[1]);
+  }
+
+  Future<void> removeExp(BuildContext context, Expense e) async {
+    final ok = await confirm(context, 'Ye kharcha hatayein?', '${e.note}\n${money(e.amt)}', ok: 'Hatao');
+    if (ok) store.deleteExpense(e);
+  }
+
   Future<void> backup(BuildContext context) async {
     await Clipboard.setData(ClipboardData(text: store.backupJson()));
     store.markBackup();
     if (!context.mounted) return;
-    snack(context, 'Backup copied. Paste it in a WhatsApp chat with yourself or in Notes.');
+    snack(context, 'Backup copy ho gaya. WhatsApp (apne chat) ya Notes mein paste karein.');
   }
 
   Future<void> restore(BuildContext context) async {
@@ -1622,27 +2309,27 @@ class ReportPage extends StatelessWidget {
     final s = Snap.tryParse(txt);
     if (!context.mounted) return;
     if (s == null) {
-      snack(context, 'Copy your backup text first, then tap this again.');
+      snack(context, 'Pehle backup text copy karein, phir dobara tap karein.');
       return;
     }
     final ok = await confirm(
       context,
-      'Restore this backup?',
-      'It has ${s.items.length} items, ${s.custs.length} customers and ${s.sales.length} sales.\n\nYour current data will be replaced. You can undo this right after.',
+      'Ye backup wapas layein?',
+      'Ismein ${s.items.length} item, ${s.custs.length} customer aur ${s.sales.length} bill hain.\n\nAbhi ka data badal jayega. Restore ke baad Undo kar sakte ho.',
       ok: 'Restore',
     );
     if (!ok) return;
     store.restoreSnap(s);
     if (!context.mounted) return;
-    snack(context, 'Backup restored.');
+    snack(context, 'Backup restore ho gaya.');
   }
 
   Future<void> undoRestore(BuildContext context) async {
-    final ok = await confirm(context, 'Go back to the data from before the restore?', 'The data you have now will be replaced.', ok: 'Go back');
+    final ok = await confirm(context, 'Restore se pehle wala data wapas layein?', 'Abhi ka data badal jayega.', ok: 'Wapas lao');
     if (!ok) return;
     final err = store.restorePrev();
     if (!context.mounted) return;
-    snack(context, err ?? 'Previous data is back.');
+    snack(context, err ?? 'Purana data wapas aa gaya.');
   }
 
   @override
@@ -1655,27 +2342,48 @@ class ReportPage extends StatelessWidget {
           final today = store.todaySales;
           final sum = today.fold(0.0, (s, x) => s + x.amt);
           final profit = today.fold(0.0, (s, x) => s + x.profit);
-          final cashSales = today.where((x) => x.cid == null).fold(0.0, (s, x) => s + x.amt);
-          final creditSales = today.where((x) => x.cid != null).fold(0.0, (s, x) => s + x.amt);
+          final cashSales = today.where((x) => !x.isCredit && !x.isUpi).fold(0.0, (s, x) => s + x.amt);
+          final upiSales = today.where((x) => !x.isCredit && x.isUpi).fold(0.0, (s, x) => s + x.amt);
+          final creditSales = today.where((x) => x.isCredit).fold(0.0, (s, x) => s + x.amt);
           final paid = store.ledger.where((e) => !e.credit && isToday(e.t)).fold(0.0, (s, e) => s + e.amt);
           final manualCredit = store.ledger.where((e) => e.credit && e.sid == null && isToday(e.t)).fold(0.0, (s, e) => s + e.amt);
+          final tExps = store.todayExpenses;
+          final tExpSum = r2(tExps.fold(0.0, (s, e) => s + e.amt));
           final month = store.sales.where((x) {
             final d = DateTime.fromMillisecondsSinceEpoch(x.t);
             return d.year == now.year && d.month == now.month;
           }).toList();
           final mSum = month.fold(0.0, (s, x) => s + x.amt);
           final mProfit = month.fold(0.0, (s, x) => s + x.profit);
+          final mExpSum = r2(store.expenses.where((e) {
+            final d = DateTime.fromMillisecondsSinceEpoch(e.t);
+            return d.year == now.year && d.month == now.month;
+          }).fold(0.0, (s, e) => s + e.amt));
           final days = <MapEntry<DateTime, double>>[];
           for (var i = 0; i < 7; i++) {
             final d = DateTime(now.year, now.month, now.day - i);
-            final t = store.sales.where((x) => sameDay(x.t, d)).fold(0.0, (s, x) => s + x.amt);
+            final t = store.salesForDay(d).fold(0.0, (s, x) => s + x.amt);
             days.add(MapEntry(d, t));
           }
           final low = store.items.where((i) => i.isLow).toList()..sort((a, b) => a.stock.compareTo(b.stock));
+          final expiring = store.expiringItems;
           final hasData = store.items.isNotEmpty || store.custs.isNotEmpty || store.sales.isNotEmpty;
           final stale = hasData && (store.lastBackup == 0 || now.millisecondsSinceEpoch - store.lastBackup > 7 * 86400000);
+          final dueTotal = store.totalDue;
+          final advTotal = store.totalAdvance;
+          final supDue = store.totalSupDue;
           return ListView(padding: const EdgeInsets.fromLTRB(20, 0, 20, 24), children: [
-            const Padding(padding: EdgeInsets.only(top: 20), child: Text('Hisaab', style: TextStyle(fontSize: 28, fontWeight: FontWeight.w700))),
+            Padding(
+              padding: const EdgeInsets.only(top: 20),
+              child: Row(children: [
+                const Expanded(child: Text('Hisaab', style: TextStyle(fontSize: 28, fontWeight: FontWeight.w700))),
+                OutlinedButton.icon(
+                  onPressed: () => editSettings(context),
+                  icon: const Icon(Icons.store_outlined, size: 18),
+                  label: Text(store.shopName.isEmpty ? 'Dukaan' : store.shopName),
+                ),
+              ]),
+            ),
             if (stale)
               Container(
                 margin: const EdgeInsets.only(top: 14),
@@ -1692,25 +2400,73 @@ class ReportPage extends StatelessWidget {
             title('Aaj'),
             Row(children: [stat('Kul bikri', money(sum)), const SizedBox(width: 10), stat('Munafa', money(profit))]),
             const SizedBox(height: 10),
-            Row(children: [stat('Cash aaya', money(cashSales + paid)), const SizedBox(width: 10), stat('Udhaar diya', money(creditSales + manualCredit))]),
+            Row(children: [stat('Cash (galla)', money(cashSales + paid)), const SizedBox(width: 10), stat('UPI / Online', money(upiSales), color: goodC)]),
+            const SizedBox(height: 10),
+            Row(children: [stat('Udhaar diya', money(creditSales + manualCredit), color: warn), const SizedBox(width: 10), stat('Kharcha', money(tExpSum))]),
+            const SizedBox(height: 10),
+            Row(children: [stat('Net bachat (Munafa - Kharcha)', money(r2(profit - tExpSum)), color: (profit - tExpSum) >= 0 ? goodC : warn)]),
             const Padding(
               padding: EdgeInsets.only(top: 8),
               child: Text('Munafa tabhi sahi hai jab item mein kharid rate daala ho.', style: TextStyle(color: muted, fontSize: 12)),
             ),
+            Row(children: [
+              Expanded(child: title('Aaj ka kharcha')),
+              TextButton.icon(onPressed: () => addExp(context), icon: const Icon(Icons.add, size: 18), label: const Text('Kharcha jodo')),
+            ]),
+            if (tExps.isEmpty) const Text('Aaj koi kharcha nahi likha.', style: TextStyle(color: muted)),
+            for (final e in tExps.reversed)
+              Container(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                decoration: const BoxDecoration(border: Border(top: BorderSide(color: line))),
+                child: Row(children: [
+                  Expanded(child: Text(e.note.isEmpty ? 'Kharcha' : e.note)),
+                  Text(money(e.amt), style: const TextStyle(fontWeight: FontWeight.w700, color: warn)),
+                  IconButton(onPressed: () => removeExp(context, e), icon: const Icon(Icons.close, size: 18, color: muted), tooltip: 'Hatao'),
+                ]),
+              ),
             title('Is mahine'),
             Row(children: [stat('Kul bikri', money(mSum)), const SizedBox(width: 10), stat('Munafa', money(mProfit))]),
             const SizedBox(height: 10),
-            Row(children: [stat('Kul baaki (khata)', money(store.totalDue), color: store.totalDue > 0 ? warn : ink)]),
+            Row(children: [stat('Kharcha', money(mExpSum)), const SizedBox(width: 10), stat('Net bachat', money(r2(mProfit - mExpSum)), color: (mProfit - mExpSum) >= 0 ? goodC : warn)]),
+            const SizedBox(height: 10),
+            Row(children: [
+              stat('Kul baaki (khata)', money(dueTotal), color: dueTotal > 0 ? warn : ink),
+              if (supDue > 0.004) ...[const SizedBox(width: 10), stat('Thok dena baaki', money(supDue), color: warn)],
+              if (advTotal > 0.004 && supDue <= 0.004) ...[const SizedBox(width: 10), stat('Advance jama', money(advTotal), color: goodC)],
+            ]),
+            if (advTotal > 0.004 && supDue > 0.004) ...[
+              const SizedBox(height: 10),
+              Row(children: [stat('Advance jama', money(advTotal), color: goodC)]),
+            ],
             title('Pichhle 7 din'),
+            const Text('Kisi din par tap karke uske bills dekho.', style: TextStyle(color: muted, fontSize: 12)),
+            const SizedBox(height: 6),
             for (final e in days)
-              Container(
-                padding: const EdgeInsets.symmetric(vertical: 10),
-                decoration: const BoxDecoration(border: Border(top: BorderSide(color: line))),
-                child: Row(children: [
-                  Expanded(child: Text(sameDay(now.millisecondsSinceEpoch, e.key) ? 'Aaj' : dateText(e.key.millisecondsSinceEpoch))),
-                  Text(money(e.value), style: const TextStyle(fontWeight: FontWeight.w700)),
-                ]),
+              InkWell(
+                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => TodaySalesPage(day: e.key))),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  decoration: const BoxDecoration(border: Border(top: BorderSide(color: line))),
+                  child: Row(children: [
+                    Expanded(child: Text(sameDay(now.millisecondsSinceEpoch, e.key) ? 'Aaj' : dateText(e.key.millisecondsSinceEpoch))),
+                    Text(money(e.value), style: const TextStyle(fontWeight: FontWeight.w700)),
+                    const SizedBox(width: 4),
+                    const Icon(Icons.chevron_right, size: 18, color: muted),
+                  ]),
+                ),
               ),
+            if (expiring.isNotEmpty) ...[
+              title('Expiry alert'),
+              for (final i in expiring)
+                Container(
+                  padding: const EdgeInsets.symmetric(vertical: 10),
+                  decoration: const BoxDecoration(border: Border(top: BorderSide(color: line))),
+                  child: Row(children: [
+                    Expanded(child: Text(i.name)),
+                    Text(i.expiryText, style: const TextStyle(color: warn, fontWeight: FontWeight.w700)),
+                  ]),
+                ),
+            ],
             title('Kam stock'),
             if (low.isEmpty) const Text('Sab stock theek hai.', style: TextStyle(color: muted)),
             for (final i in low)
@@ -1719,7 +2475,7 @@ class ReportPage extends StatelessWidget {
                 decoration: const BoxDecoration(border: Border(top: BorderSide(color: line))),
                 child: Row(children: [
                   Expanded(child: Text(i.name)),
-                  Text(i.stock <= 0 ? 'Khatam' : '${qty(i.stock)} bacha', style: const TextStyle(color: warn, fontWeight: FontWeight.w700)),
+                  Text(i.stock <= 0 ? 'Khatam' : '${qty(i.stock)}${i.unitSuffix} bacha', style: const TextStyle(color: warn, fontWeight: FontWeight.w700)),
                 ]),
               ),
             if (low.isNotEmpty)
@@ -1731,7 +2487,7 @@ class ReportPage extends StatelessWidget {
                   child: const Text('Order list banao'),
                 ),
               ),
-            title('Backup'),
+            title('Backup & Export'),
             Text(
               store.lastBackup == 0 ? 'Abhi tak backup nahi liya.' : 'Pichhla backup: ${dateText(store.lastBackup)}, ${timeText(store.lastBackup)}',
               style: const TextStyle(color: muted),
@@ -1740,6 +2496,8 @@ class ReportPage extends StatelessWidget {
             FilledButton(style: bigBtn, onPressed: () => backup(context), child: const Text('Backup copy karo')),
             const SizedBox(height: 10),
             OutlinedButton(style: bigOutline, onPressed: () => restore(context), child: const Text('Backup wapas lao (restore)')),
+            const SizedBox(height: 10),
+            OutlinedButton(style: bigOutline, onPressed: () => exportCsv(context), child: const Text('CSV report copy karo (Excel)')),
             if (store.hasPrev) ...[
               const SizedBox(height: 10),
               TextButton(onPressed: () => undoRestore(context), child: const Text('Pichhla data wapas lao', style: TextStyle(color: warn))),
@@ -1747,6 +2505,244 @@ class ReportPage extends StatelessWidget {
           ]);
         },
       ),
+    );
+  }
+}
+
+class PinGate extends StatefulWidget {
+  const PinGate({super.key});
+  @override
+  State<PinGate> createState() => _PinGateState();
+}
+
+class _PinGateState extends State<PinGate> {
+  final ctl = TextEditingController();
+  bool unlocked = false;
+  String err = '';
+
+  @override
+  void dispose() {
+    ctl.dispose();
+    super.dispose();
+  }
+
+  void check() {
+    if (ctl.text.trim() == store.appPin) {
+      setState(() {
+        unlocked = true;
+        err = '';
+      });
+    } else {
+      setState(() {
+        err = 'Galat PIN. Dobara try karein.';
+        ctl.clear();
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (store.appPin.isEmpty || unlocked) return const Home();
+    return Scaffold(
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(28),
+          child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Text(store.shopName.isEmpty ? 'Dukan' : store.shopName,
+                textAlign: TextAlign.center, style: const TextStyle(fontFamily: serif, fontSize: 36, fontWeight: FontWeight.w800)),
+            const SizedBox(height: 8),
+            const Text('App kholne ke liye 4-digit PIN daalein', textAlign: TextAlign.center, style: TextStyle(color: muted)),
+            const SizedBox(height: 24),
+            TextField(
+              controller: ctl,
+              obscureText: true,
+              maxLength: 4,
+              autofocus: true,
+              textAlign: TextAlign.center,
+              keyboardType: TextInputType.number,
+              onChanged: (v) {
+                if (v.length == 4) check();
+              },
+              style: const TextStyle(fontSize: 28, letterSpacing: 10, fontWeight: FontWeight.w700),
+              decoration: deco('PIN'),
+            ),
+            if (err.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Text(err, textAlign: TextAlign.center, style: const TextStyle(color: warn, fontWeight: FontWeight.w600)),
+            ],
+            const SizedBox(height: 16),
+            FilledButton(style: bigBtn, onPressed: check, child: const Text('Unlock')),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+class SuppliersPage extends StatelessWidget {
+  const SuppliersPage({super.key});
+
+  Future<void> add(BuildContext context) async {
+    final r = await form(context, 'Naya Supplier (Thok)', ['Naam', 'Phone (optional)'], ['', ''], phones: {1});
+    if (r == null) return;
+    if (r[0].isEmpty) {
+      if (context.mounted) snack(context, 'Supplier ka naam daalein.');
+      return;
+    }
+    store.addSupplier(r[0], r[1]);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Thok Khata (Suppliers)', style: TextStyle(fontWeight: FontWeight.w700)),
+        actions: [
+          IconButton(onPressed: () => add(context), icon: const Icon(Icons.add), tooltip: 'Naya supplier'),
+        ],
+      ),
+      body: ListenableBuilder(
+        listenable: store,
+        builder: (context, _) {
+          final bals = store.supBalances();
+          final list = [...store.suppliers]..sort((a, b) => (bals[b.id] ?? 0).compareTo(bals[a.id] ?? 0));
+          final total = store.totalSupDue;
+          return Column(children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+              child: Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(20),
+                decoration: BoxDecoration(color: paper, borderRadius: BorderRadius.circular(16), border: Border.all(color: line)),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  const Text('Aapko dena baaki', style: TextStyle(color: muted)),
+                  const SizedBox(height: 4),
+                  Text(money(total), style: TextStyle(fontFamily: serif, fontSize: 34, fontWeight: FontWeight.w800, color: total > 0 ? warn : ink)),
+                ]),
+              ),
+            ),
+            Expanded(
+              child: list.isEmpty
+                  ? const Empty('Abhi koi supplier nahi', 'Upar + button se wholesaler/supplier jodein.')
+                  : ListView.builder(
+                      itemCount: list.length,
+                      itemBuilder: (_, k) {
+                        final s = list[k];
+                        final b = bals[s.id] ?? 0;
+                        return InkWell(
+                          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => SupDetailPage(s.id))),
+                          child: Container(
+                            margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 5),
+                            padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+                            decoration: BoxDecoration(color: paper, borderRadius: BorderRadius.circular(20), border: Border.all(color: line)),
+                            child: Row(children: [
+                              CircleAvatar(radius: 22, backgroundColor: mist, child: Text(s.name.isEmpty ? '?' : s.name[0].toUpperCase(), style: const TextStyle(fontWeight: FontWeight.w800, color: brand, fontSize: 18))),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                  Text(s.name, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+                                  if (s.phone.isNotEmpty) Text(s.phone, style: const TextStyle(color: muted)),
+                                ]),
+                              ),
+                              Text(money(b), style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: b > 0 ? warn : (b < 0 ? goodC : muted))),
+                              const Icon(Icons.chevron_right, color: muted),
+                            ]),
+                          ),
+                        );
+                      },
+                    ),
+            ),
+          ]);
+        },
+      ),
+    );
+  }
+}
+
+class SupDetailPage extends StatelessWidget {
+  final String id;
+  const SupDetailPage(this.id, {super.key});
+
+  Future<void> entry(BuildContext context, bool bill) async {
+    final r = await form(context, bill ? 'Maal liya (Bill)' : 'Payment diya', ['Rakam (₹)', 'Note (optional)'], ['', ''], nums: {0});
+    if (r == null) return;
+    final a = double.tryParse(r[0].replaceAll(',', '.')) ?? 0;
+    if (a <= 0) {
+      if (context.mounted) snack(context, 'Sahi rakam daalein.');
+      return;
+    }
+    store.addSupEntry(id, bill, a, r[1]);
+  }
+
+  Future<void> removeEntry(BuildContext context, SupEntry e) async {
+    final ok = await confirm(context, 'Ye entry hatayein?', '${e.bill ? 'Maal liya' : 'Payment diya'} ${money(e.amt)}', ok: 'Hatao');
+    if (ok) store.deleteSupEntry(e);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: store,
+      builder: (context, _) {
+        final found = store.suppliers.where((x) => x.id == id).toList();
+        if (found.isEmpty) return const Scaffold();
+        final s = found.first;
+        final bal = store.supBalance(id);
+        final hist = store.supLedger.where((e) => e.supId == id).toList()..sort((a, b) => b.t.compareTo(a.t));
+        return Scaffold(
+          appBar: AppBar(
+            title: Text(s.name, style: const TextStyle(fontWeight: FontWeight.w700)),
+            actions: [
+              IconButton(
+                onPressed: () async {
+                  final ok = await confirm(context, '${s.name} ko hatayein?', 'Saari entries hat jayengi.', ok: 'Hatao');
+                  if (!ok) return;
+                  store.deleteSupplier(s.id);
+                  if (context.mounted) Navigator.pop(context);
+                },
+                icon: const Icon(Icons.delete_outline, color: warn),
+              ),
+            ],
+          ),
+          body: ListView(padding: const EdgeInsets.all(20), children: [
+            Container(
+              padding: const EdgeInsets.all(24),
+              decoration: BoxDecoration(color: mist, borderRadius: BorderRadius.circular(20)),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(bal < 0 ? 'Advance diya' : 'Dena baaki', style: const TextStyle(color: muted)),
+                const SizedBox(height: 4),
+                Text(money(bal.abs()), style: TextStyle(fontFamily: serif, fontSize: 42, fontWeight: FontWeight.w800, color: bal > 0 ? warn : (bal < 0 ? goodC : ink))),
+                if (s.phone.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6), child: Text(s.phone, style: const TextStyle(color: muted))),
+              ]),
+            ),
+            const SizedBox(height: 16),
+            Row(children: [
+              Expanded(child: OutlinedButton(style: bigOutline, onPressed: () => entry(context, true), child: const Text('Maal liya'))),
+              const SizedBox(width: 10),
+              Expanded(child: FilledButton(style: bigBtn, onPressed: () => entry(context, false), child: const Text('Payment diya'))),
+            ]),
+            const SizedBox(height: 24),
+            const Text('Hisaab history', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+            const SizedBox(height: 8),
+            if (hist.isEmpty) const Padding(padding: EdgeInsets.only(top: 12), child: Text('Abhi koi entry nahi.', style: TextStyle(color: muted))),
+            for (final e in hist)
+              Container(
+                padding: const EdgeInsets.symmetric(vertical: 10),
+                decoration: const BoxDecoration(border: Border(top: BorderSide(color: line))),
+                child: Row(children: [
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(e.bill ? 'Maal liya' : 'Payment diya', style: const TextStyle(fontWeight: FontWeight.w600)),
+                      Text(e.note.isEmpty ? dateText(e.t) : '${dateText(e.t)}  ${e.note}', style: const TextStyle(color: muted)),
+                    ]),
+                  ),
+                  Text('${e.bill ? '+' : '-'}${money(e.amt)}', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: e.bill ? warn : goodC)),
+                  IconButton(onPressed: () => removeEntry(context, e), icon: const Icon(Icons.close, size: 18, color: muted), tooltip: 'Hatao'),
+                ]),
+              ),
+          ]),
+        );
+      },
     );
   }
 }

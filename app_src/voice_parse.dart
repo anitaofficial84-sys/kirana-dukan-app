@@ -220,7 +220,7 @@ VoiceParse parseVoice(String text, List<PItem> items, List<PItem> custs) {
     final ws = it.name
         .toLowerCase()
         .replaceAll(RegExp(r'\(.*?\)'), ' ')
-        .split(RegExp(r'[^a-z0-9]+'))
+        .split(RegExp(r'[^a-z0-9\u0900-\u097F]+'))
         .where((w) => w.isNotEmpty)
         .toList();
     if (ws.isEmpty) continue;
@@ -242,7 +242,7 @@ VoiceParse parseVoice(String text, List<PItem> items, List<PItem> custs) {
           }
           final same = pass == 0
               ? t.alt == c.words[k]
-              : (c.sk[k].isNotEmpty && t.sk == c.sk[k] && (c.sk[k].length >= 2 || _isDev(t.raw)));
+              : (c.sk[k].isNotEmpty && t.sk == c.sk[k] && (c.sk[k].length >= 2 || _isDev(t.raw) || _isDev(c.words[k])));
           if (!same) {
             ok = false;
             break;

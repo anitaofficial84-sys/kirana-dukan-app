@@ -48,6 +48,16 @@ void testVoiceParse() {
   final r6 = parseVoice('Sunita 5kg atta', items, custs);
   expect(r6.custId == 'c2', 'r6 should match Sunita');
   expect(r6.lines.length == 1 && r6.lines.first.id == '2' && r6.lines.first.q == 5.0, 'r6 should be 5 aata');
+
+  // Devanagari item name matching
+  final hiItems = [
+    const PItem('h1', '\u091A\u093E\u0935\u0932'),
+    const PItem('h2', '\u091A\u0940\u0928\u0940'),
+  ];
+  final r7 = parseVoice('2 \u0915\u093F\u0932\u094B \u091A\u093E\u0935\u0932 \u0914\u0930 1 \u0915\u093F\u0932\u094B \u091A\u0940\u0928\u0940', hiItems, custs);
+  expect(r7.lines.length == 2, 'r7 should match 2 Devanagari items, got ${r7.lines.length}');
+  expect(r7.lines.first.id == 'h1' && r7.lines.first.q == 2.0, 'r7 first item should be 2 kg chawal');
+  expect(r7.lines.last.id == 'h2' && r7.lines.last.q == 1.0, 'r7 second item should be 1 kg chini');
 }
 
 void testPaymentParse() {
@@ -75,6 +85,11 @@ void testPaymentParse() {
   expect(p3!.incoming == true && p3.amount == 1250.0, 'p3 should be incoming 1250');
   final rank3 = rankCustomers(p3, custs);
   expect(rank3.isNotEmpty && rank3.first.key == 'c2', 'p3 should rank Priya first');
+
+  // Trailing currency + CR short code
+  final p4 = parsePayment('750.50 Rs Cr from Ramesh Kumar via UPI');
+  expect(p4 != null, 'p4 should parse trailing Rs');
+  expect(p4!.incoming == true && (p4.amount - 750.5).abs() < 0.01, 'p4 should be incoming 750.50');
 
   // Invalid text
   expect(parsePayment('Hello good morning') == null, 'non-payment text should return null');

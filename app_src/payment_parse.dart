@@ -20,13 +20,14 @@ String _cutName(String s) {
 
 PayParse? parsePayment(String raw) {
   final t = raw.replaceAll('\u20B9', ' Rs ');
-  final am = RegExp(r'(?:\brs\.?|\binr|\brupees)\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)', caseSensitive: false).firstMatch(t);
+  final am = RegExp(r'(?:\brs\.?|\binr|\brupees)\s*([0-9][0-9,]*(?:\.[0-9]{1,2})?)', caseSensitive: false).firstMatch(t) ??
+      RegExp(r'([0-9][0-9,]*(?:\.[0-9]{1,2})?)\s*(?:rs\.?|inr|rupees)\b', caseSensitive: false).firstMatch(t);
   if (am == null) return null;
   final amount = double.tryParse(am[1]!.replaceAll(',', ''));
   if (amount == null || amount <= 0) return null;
   final low = t.toLowerCase();
-  final out = RegExp(r'debited|you paid|paid to|sent to|withdrawn|transferred to').hasMatch(low);
-  final inc = !out && RegExp(r'credited|received|paid you|sent you|deposited|credit of').hasMatch(low);
+  final out = RegExp(r'debited|you paid|paid to|sent to|withdrawn|transferred to|\bdr\b').hasMatch(low);
+  final inc = !out && RegExp(r'credited|received|paid you|sent you|deposited|credit of|\bcr\b').hasMatch(low);
 
   final names = <String>[];
   for (final m in RegExp(r'\bfrom\s+', caseSensitive: false).allMatches(t)) {

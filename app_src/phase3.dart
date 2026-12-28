@@ -19,13 +19,15 @@ String? waNumber(String raw) {
 
 String remindText(Cust c) {
   final b = store.balance(c.id);
-  return 'Namaste ${c.name} ji, aapka ${money(b)} ka udhaar hamari dukaan par baaki hai. Jab bhi ho sake, de dijiye. Dhanyavaad!';
+  final shop = store.shopName.isEmpty ? 'hamari dukaan' : store.shopName;
+  final upi = store.shopUpi.isEmpty ? '' : '\nUPI: ${store.shopUpi}';
+  return 'Namaste ${c.name} ji, aapka ${money(b)} ka udhaar $shop par baaki hai. Jab bhi ho sake, de dijiye. Dhanyavaad!$upi';
 }
 
 Future<void> sendReminder(BuildContext context, Cust c, {bool sms = false}) async {
   final n = waNumber(c.phone);
   if (n == null) {
-    snack(context, 'Add a valid phone number for ${c.name} first.');
+    snack(context, '${c.name} ka sahi phone number pehle jodein.');
     return;
   }
   final msg = remindText(c);
@@ -43,14 +45,18 @@ Future<void> sendReminder(BuildContext context, Cust c, {bool sms = false}) asyn
     store.save();
   } else {
     await Clipboard.setData(ClipboardData(text: msg));
-    if (context.mounted) snack(context, 'Could not open ${sms ? 'SMS' : 'WhatsApp'}. Reminder copied, paste it in a chat.');
+    if (context.mounted) snack(context, '${sms ? 'SMS' : 'WhatsApp'} nahi khula. Reminder copy ho gaya, chat mein paste karein.');
   }
 }
 
 String billText(Sale s) {
   final cn = store.custName(s.cid);
-  final status = s.cid != null ? 'Udhaar${cn.isEmpty ? '' : ' - $cn'}' : 'Paid';
-  final b = StringBuffer('*Dukan Bill*\n${dateText(s.t)}, ${timeText(s.t)}\n');
+  final status = s.isCredit ? 'Udhaar${cn.isEmpty ? '' : ' - $cn'}' : s.payLabel;
+  final title = store.shopName.isEmpty ? 'Dukan Bill' : store.shopName;
+  final b = StringBuffer('*$title*\n');
+  if (store.shopAddress.isNotEmpty) b.writeln(store.shopAddress);
+  if (store.shopPhone.isNotEmpty) b.writeln('Ph: ${store.shopPhone}');
+  b.writeln('${dateText(s.t)}, ${timeText(s.t)}');
   if (s.lines.isNotEmpty) {
     for (final l in s.lines) {
       b.writeln('${l.name} x${qty(l.q)} = ${money(l.amt)}');
@@ -58,7 +64,9 @@ String billText(Sale s) {
   } else if (s.summary.isNotEmpty) {
     b.writeln(s.summary);
   }
+  if (s.discount > 0) b.writeln('Chhoot: -${money(s.discount)}');
   b.writeln('Total: ${money(s.amt)} ($status)');
+  if (store.shopUpi.isNotEmpty && s.isCredit) b.writeln('UPI: ${store.shopUpi}');
   b.write('Dhanyavaad!');
   return b.toString();
 }
@@ -87,6 +95,47 @@ Future<void> sendBill(BuildContext context, Sale s) async {
   }
   await Clipboard.setData(ClipboardData(text: msg));
   if (context.mounted) snack(context, 'Bill copy ho gaya. WhatsApp mein paste karein.');
+}
+
+String statementText(Cust c) {
+  final shop = store.shopName.isEmpty ? 'Dukan' : store.shopName;
+  final hist = store.ledger.where((e) => e.cid == c.id).toList()..sort((a, b) => a.t.compareTo(b.t));
+  final recent = hist.length > 20 ? hist.sublist(hist.length - 20) : hist;
+  final b = StringBuffer('*$shop - Hisaab*\nCustomer: ${c.name}\n');
+  if (hist.length > 20) b.writeln('(Pichhli 20 entries)');
+  for (final e in recent) {
+    final tag = e.credit ? 'Udhaar +' : 'Jama -';
+    final note = e.note.isEmpty ? '' : ' (${e.note})';
+    b.writeln('${dateText(e.t)}: $tag${money(e.amt)}$note');
+  }
+  final bal = store.balance(c.id);
+  if (bal > 0.004) {
+    b.writeln('Kul baaki: ${money(bal)}');
+    if (store.shopUpi.isNotEmpty) b.writeln('UPI: ${store.shopUpi}');
+  } else if (bal < -0.004) {
+    b.writeln('Advance jama: ${money(bal.abs())}');
+  } else {
+    b.writeln('Hisaab barabar (₹0)');
+  }
+  b.write('Dhanyavaad!');
+  return b.toString();
+}
+
+Future<void> sendStatement(BuildContext context, Cust c) async {
+  final msg = statementText(c);
+  final n = waNumber(c.phone);
+  if (n != null) {
+    final uri = Uri.parse('https://wa.me/$n?text=${Uri.encodeComponent(msg)}');
+    var ok = false;
+    try {
+      ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } catch (_) {
+      ok = false;
+    }
+    if (ok) return;
+  }
+  await Clipboard.setData(ClipboardData(text: msg));
+  if (context.mounted) snack(context, 'Pura hisaab copy ho gaya. WhatsApp mein paste karein.');
 }
 
 class RemindPage extends StatelessWidget {
